@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>JAWBREAKER // SDF-99</title>
+<link rel="stylesheet" href="./styles/arcade.css" />
+</head>
+<body>
+
+<canvas id="gl-canvas"></canvas>
+<canvas id="menu-canvas"></canvas>
+<canvas id="trans-canvas"></canvas>
+
+<!-- Gameplay HUD -->
+<div id="hud">
+  <div class="hud-box">
+    <div>SCORE: <span id="hud-score" class="hud-val">0</span> | COMBO: <span id="hud-combo" class="hud-lime">x1</span></div>
+    <div>INTEGRITY: <span id="hud-hp" class="hud-red">███</span> | SHARDS: <span id="hud-shards" class="hud-gold">0</span></div>
+    <div class="stem-eq">
+      <span id="led-lead" class="stem-led">LEAD</span>
+      <span id="led-bass" class="stem-led">BASS</span>
+      <span id="led-brass" class="stem-led">BRASS</span>
+      <span id="led-drum" class="stem-led">DRUM</span>
+    </div>
+  </div>
+  <div class="hud-box alt" style="text-align:right">
+    <div>WAVE <span id="hud-wave" class="hud-val">1</span>-<span id="hud-loop" class="hud-val">1</span> | <span id="hud-section" class="hud-lime">INTRO</span></div>
+    <div class="hud-dim"><span id="hud-genre">SHONEN ANTHEM</span> • <span id="hud-bpm">134</span> BPM</div>
+    <div class="hud-dim">SEED: <span id="hud-seed">RND</span></div>
+  </div>
+</div>
+
+<div id="boss-bar-wrap">
+  <div id="boss-bar-label">
+    <span id="boss-name">MORPHEUS.EXE // GATEKEEPER</span>
+    <span id="boss-hp-txt">14 / 14</span>
+  </div>
+  <div id="boss-bar-track"><div id="boss-bar-fill"></div></div>
+</div>
+
+<div id="active-relics"></div>
+<div id="beat-rail"><div id="beat-center"></div><div id="beat-pips"></div></div>
+<div id="approach-reticle"></div>
+<div id="lock-bracket">[ + ]</div>
+<div id="fx-layer"></div>
+
+<!-- Start Menu UI -->
+<div id="menu-ui">
+  <div class="menu-top">
+    <button id="btn-seed-toggle">SEED: RANDOM</button>
+    <div class="hud-box" style="font-size:12px;">BITS: <span id="menu-bits" class="hud-gold">250</span></div>
+  </div>
+  <div class="menu-bottom">
+    <div class="menu-btn-row">
+      <button id="btn-play" class="primary">[ INSERT COIN // PLAY ]</button>
+      <button id="btn-armory" class="alt">[ ARMORY ]</button>
+      <button id="btn-scores">[ HIGH SCORES ]</button>
+      <button id="btn-htp">[ HOW TO PLAY ]</button>
+    </div>
+    <div id="menu-quote" class="quote-bar">"FREE YOUR MIND."</div>
+  </div>
+</div>
+
+<!-- Always-on Hardware Corner Strip -->
+<div class="corner-strip">
+  <button id="btn-rec" title="Record WebM Clip (V)">[REC]</button>
+  <button id="btn-mode" title="Toggle LSD/Matrix (T)">LSD</button>
+  <button id="btn-res" title="Pixel Resolution">224x140</button>
+  <button id="btn-mute" title="Mute Audio">SFX:ON</button>
+  <button id="btn-hud-htp" title="How To Play">?</button>
+</div>
+
+<!-- HOW TO PLAY Overlay -->
+<div id="scr-htp" class="overlay">
+  <div class="term-panel">
+    <div class="term-title">
+      <span>MANUAL // JAWBREAKER SDF-99</span>
+      <button id="btn-htp-close">[X] CLOSE</button>
+    </div>
+    <div class="htp-sec"><b>GOAL:</b> Aim your 3D SDF skull with the mouse and <b>CLICK</b> or press <b>SPACE</b> on the beat to chomp incoming Stem Orbs and defeat <b>MORPHEUS.EXE</b> on Wave 3.</div>
+    <div class="htp-sec">
+      <b>4 INSTRUMENT STEM ORBS:</b><br/>
+      • <span style="color:#00ffff">CYAN LEAD ORB / LONG RIBBON:</span> Main melody. On long glowing ribbons, <b>HOLD CLICK/SPACE</b> to inhale with GBA vibrato, then release at the tail!<br/>
+      • <span style="color:#ff00cc">MAGENTA BASS BLOCK:</span> Punches the FM slap bass.<br/>
+      • <span style="color:#ffd700">GOLD BRASS PRISM:</span> Armored chord stab—land a PERFECT crunch to shatter in 1 bite.<br/>
+      • <span style="color:#ff8800">ORANGE DRUM RING:</span> Snare crack &amp; turnaround fills.
+    </div>
+    <div class="htp-sec">
+      <b>HAZARDS &amp; BOSS:</b><br/>
+      • <span style="color:#ff2244">RED SPIKED MINES</span> &amp; <span style="color:#3388ff">MORPHEUS BLUE PILLS:</span> Dodge them! Biting them cracks your Integrity.<br/>
+      • <span style="color:#ff2244">MORPHEUS RED PILLS:</span> Chomp on beat to damage Morpheus. Below 50% HP he enters Nightmare Phase 2!
+    </div>
+    <div class="htp-sec"><b>HOTKEYS:</b> [CLICK / SPACE] Chomp / Hold-Inhale • [T] LSD/Matrix • [V] Record Clip • [1-3 / R / ENTER] Shop Controls.</div>
+  </div>
+</div>
+
+<!-- ARMORY Overlay -->
+<div id="scr-armory" class="overlay">
+  <div class="term-panel alt">
+    <div class="term-title">
+      <span>OSSUARY ARMORY // META-SHOP</span>
+      <span>BITS: <span id="armory-bits" class="hud-gold">250</span></span>
+    </div>
+    <div style="font-size:12px;color:#00ffff;margin-bottom:4px;">3D SDF SKULL COSMETICS (RENDERED LIVE IN SHADER)</div>
+    <div id="armory-cosmetics" class="card-grid"></div>
+    <div style="font-size:12px;color:#d4ff00;margin:10px 0 4px;">PASSIVE ARTIFACTS</div>
+    <div id="armory-artifacts" class="card-grid"></div>
+    <div style="margin-top:12px;text-align:right;">
+      <button id="btn-armory-close">[ RETURN TO CONSTRUCT ]</button>
+    </div>
+  </div>
+</div>
+
+<!-- HIGH SCORES Overlay -->
+<div id="scr-scores" class="overlay">
+  <div class="term-panel">
+    <div class="term-title">
+      <span>ARCADE HIGH SCORES // TOP 8</span>
+      <button id="btn-scores-close">[X] CLOSE</button>
+    </div>
+    <table class="score-table">
+      <thead><tr><th>#</th><th>OPERATOR</th><th>SCORE</th></tr></thead>
+      <tbody id="scores-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- BETWEEN-WAVE OSSUARY SHOP Overlay -->
+<div id="scr-shop" class="overlay">
+  <div class="term-panel lime">
+    <div class="term-title">
+      <span>OSSUARY TERMINAL // WAVE CLEAR</span>
+      <span>SHARDS: <span id="shop-shards" class="hud-gold">0</span></span>
+    </div>
+    <div id="shop-cards" class="card-grid"></div>
+    <div style="display:flex;justify-content:space-between;margin-top:12px;gap:8px;flex-wrap:wrap;">
+      <button id="btn-shop-reroll">[R] REROLL (15 SHARDS)</button>
+      <button id="btn-shop-next" class="primary">[ENTER] NEXT WAVE >></button>
+    </div>
+  </div>
+</div>
+
+<!-- END / GAME OVER Overlay -->
+<div id="scr-end" class="overlay">
+  <div class="term-panel">
+    <div class="term-title">
+      <span id="end-title">SIGNAL TERMINATED</span>
+      <span id="end-sub" class="hud-gold">+0 BITS</span>
+    </div>
+    <div id="end-stats" style="font-size:13px;line-height:1.6;margin-bottom:12px;color:#fff;"></div>
+    <div id="end-initials-wrap" style="margin-bottom:14px;">
+      <div style="font-size:12px;color:#d4ff00;margin-bottom:6px;">ENTER 3-LETTER OPERATOR INITIALS:</div>
+      <input id="end-initials" class="init-input" maxlength="3" value="RPR" />
+      <button id="btn-save-score" class="primary">SAVE RECORD</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button id="btn-retry" class="primary">[ PLAY AGAIN ]</button>
+      <button id="btn-end-menu">[ MAIN MENU ]</button>
+    </div>
+  </div>
+</div>
+
+<div id="fallback-msg"></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
