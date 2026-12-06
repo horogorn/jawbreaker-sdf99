@@ -1,7 +1,12 @@
 import { G } from '../core/state.js';
+import { HEAD_ROWS } from '../core/constants.js';
 
-export function updatePhysics(dt, elapsed, projectCursorToStrikePlane) {
+export function updatePhysics(dt, elapsed) {
   // Decay transient FX & directional micro-shake
+  G.slapTimerL = Math.max(0, G.slapTimerL - dt);
+  G.slapCooldownL = Math.max(0, G.slapCooldownL - dt);
+  G.slapTimerR = Math.max(0, G.slapTimerR - dt);
+  G.slapCooldownR = Math.max(0, G.slapCooldownR - dt);
   G.glitch = Math.max(0, G.glitch - dt * 2.2);
   G.biteCam = Math.max(0, G.biteCam - dt * 7.5);
   G.damageFlash = Math.max(0, G.damageFlash - dt * 3.0);
@@ -16,28 +21,13 @@ export function updatePhysics(dt, elapsed, projectCursorToStrikePlane) {
   if (frozen) G.hitStop = Math.max(0, G.hitStop - dt);
   const simDt = frozen ? 0.0 : dt;
 
-  // 3/4 camera-plane projection + subtle magnetic aim assist
+  // The skull moves only between the three center-column rows.
+  G.headRow = Math.max(0, Math.min(2, G.headRow | 0));
   const tz = 0.85;
-  const proj = projectCursorToStrikePlane(G.mx, G.my, tz);
-  let tx = proj.x;
-  let ty = proj.y;
-
-  if (G.screen === 'play') {
-    for (let i = 0; i < G.targets.length; i++) {
-      const tg = G.targets[i];
-      if ((tg.type === 1 || tg.type === 2 || tg.type === 4 || tg.type === 6 || tg.type === 7) && Math.abs(tg.z - tz) < 2.2) {
-        const d = Math.hypot(tg.x - tx, tg.y - ty);
-        if (d < 0.46) {
-          tx += (tg.x - tx) * 0.25;
-          ty += (tg.y - ty) * 0.25;
-          break;
-        }
-      }
-    }
-  }
+  const tx = 0.0;
+  const ty = HEAD_ROWS[G.headRow];
 
   // Snappy skull spring
-  const prevHx = G.headPos[0];
   const prevHy = G.headPos[1];
   for (let k = 0; k < 3; k++) {
     const target = k === 0 ? tx : (k === 1 ? ty : tz);
@@ -46,10 +36,9 @@ export function updatePhysics(dt, elapsed, projectCursorToStrikePlane) {
     G.headPos[k] += G.headVel[k] * dt;
   }
 
-  const vx = (G.headPos[0] - prevHx) / Math.max(dt, 0.001);
   const vy = (G.headPos[1] - prevHy) / Math.max(dt, 0.001);
-  G.headRot[0] += ((-G.mx * 0.42 - Math.max(-0.45, Math.min(0.45, vx * 0.05))) - G.headRot[0]) * Math.min(1, dt * 18.0);
-  G.headRot[1] += ((G.my * 0.32 + Math.max(-0.35, Math.min(0.35, vy * 0.04))) - G.headRot[1]) * Math.min(1, dt * 18.0);
+  G.headRot[0] += (0.0 - G.headRot[0]) * Math.min(1, dt * 18.0);
+  G.headRot[1] += (Math.max(-0.35, Math.min(0.35, vy * 0.04)) - G.headRot[1]) * Math.min(1, dt * 18.0);
 
   if (G.inhalingTarget) {
     G.jawAngle += (0.98 - G.jawAngle) * Math.min(1, dt * 22.0);
@@ -71,6 +60,48 @@ export function updatePhysics(dt, elapsed, projectCursorToStrikePlane) {
     const tVal = k === 0 ? rtx : (k === 1 ? rty : rtz);
     G.ribVel[k] += ((tVal - G.ribPos[k]) * 34.0 - G.ribVel[k] * 6.0) * dt;
     G.ribPos[k] += G.ribVel[k] * dt;
+  }
+
+  const handBob = Math.sin(elapsed * 4.2) * 0.05;
+  const leftIdle = [G.ribPos[0] - 0.68, G.headPos[1] - 0.24 + handBob, G.headPos[2] - 0.08];
+  const rightIdle = [G.ribPos[0] + 0.68, G.headPos[1] - 0.24 - handBob, G.headPos[2] - 0.08];
+  let leftTarget = leftIdle;
+  let rightTarget = rightIdle;
+  let targetCurl = 0.55 + Math.sin(elapsed * 3.5) * 0.12;
+  let targetTilt = Math.sin(elapsed * 2.2) * 0.15;
+
+  if (G.inhalingTarget) {
+    leftTarget = [-0.34, G.headPos[1] - 0.08, G.headPos[2] - 0.36];
+    rightTarget = [0.34, G.headPos[1] - 0.08, G.headPos[2] - 0.36];
+    targetCurl = 0.85;
+  }
+  if (G.jawTimer > 0) {
+    targetCurl = 0.08;
+  }
+  if (G.slapTimerL > 0) {
+    leftTarget = [-0.78, 0.04, 0.42];
+  }
+  if (G.slapTimerR > 0) {
+    rightTarget = [0.78, 0.04, 0.42];
+  }
+  if (G.slapTimerL > 0 || G.slapTimerR > 0) {
+    targetCurl = 0.02;
+    targetTilt = G.slapTimerL > 0 && G.slapTimerR > 0 ? 0.0 : (G.slapTimerL > 0 ? -0.95 : 0.95);
+  }
+  G.handCurl += (targetCurl - G.handCurl) * Math.min(1, dt * 14.0);
+  G.handTilt += (targetTilt - G.handTilt) * Math.min(1, dt * 14.0);
+
+  const handTargets = [leftTarget, rightTarget];
+  const handPos = [G.handLPos, G.handRPos];
+  const handVel = [G.handLVel, G.handRVel];
+  for (let h = 0; h < 2; h++) {
+    const activeSlap = h === 0 ? G.slapTimerL > 0 : G.slapTimerR > 0;
+    const stiffness = activeSlap ? 260.0 : 115.0;
+    for (let k = 0; k < 3; k++) {
+      const acc = (handTargets[h][k] - handPos[h][k]) * stiffness - handVel[h][k] * 15.0;
+      handVel[h][k] += acc * dt;
+      handPos[h][k] += handVel[h][k] * dt;
+    }
   }
 
   // Morpheus boss hover & palm sway

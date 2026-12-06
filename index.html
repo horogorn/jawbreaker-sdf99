@@ -15,7 +15,7 @@
 <!-- Gameplay HUD -->
 <div id="hud">
   <div class="hud-box">
-    <div>SCORE: <span id="hud-score" class="hud-val">0</span> | COMBO: <span id="hud-combo" class="hud-lime">x1</span></div>
+    <div>SCORE: <span id="hud-score" class="hud-val">0</span> | COMBO: <span id="hud-combo" class="hud-lime">x1</span> | ACC: <span id="hud-acc" class="hud-val">100%</span></div>
     <div>INTEGRITY: <span id="hud-hp" class="hud-red">███</span> | SHARDS: <span id="hud-shards" class="hud-gold">0</span></div>
     <div class="stem-eq">
       <span id="led-lead" class="stem-led">LEAD</span>
@@ -44,6 +44,10 @@
 <div id="approach-reticle"></div>
 <div id="lock-bracket">[ + ]</div>
 <div id="fx-layer"></div>
+<div id="countdown-overlay" aria-live="assertive">
+  <div id="countdown-text">3</div>
+  <div id="countdown-sub">GET READY</div>
+</div>
 
 <!-- Start Menu UI -->
 <div id="menu-ui">
@@ -53,12 +57,29 @@
   </div>
   <div class="menu-bottom">
     <div class="menu-btn-row">
-      <button id="btn-play" class="primary">[ INSERT COIN // PLAY ]</button>
+      <button id="btn-play" class="primary">[ STORY MODE ]</button>
+      <button id="btn-marathon" class="alt">[ MARATHON MODE ]</button>
       <button id="btn-armory" class="alt">[ ARMORY ]</button>
       <button id="btn-scores">[ HIGH SCORES ]</button>
       <button id="btn-htp">[ HOW TO PLAY ]</button>
     </div>
     <div id="menu-quote" class="quote-bar">"FREE YOUR MIND."</div>
+  </div>
+</div>
+
+<!-- DOS STORY MAP -->
+<div id="scr-map" class="overlay">
+  <div class="term-panel">
+    <div class="term-title">
+      <span>SECTOR 01 // CONSTRUCT NETWORK MAP</span>
+      <span>SHARDS: <span id="map-shards" class="hud-gold">0</span> • HP: <span id="map-hp" class="hud-red">███</span></span>
+    </div>
+    <div id="story-map-track" class="map-track"></div>
+    <div id="map-node-info" class="htp-sec" style="margin-top:10px;">SELECT AN UNLOCKED NODE TO JACK IN.</div>
+    <div style="display:flex;justify-content:space-between;margin-top:10px;gap:8px;flex-wrap:wrap;">
+      <button id="btn-map-reset" class="danger">[ RESET SECTOR RUN ]</button>
+      <button id="btn-map-menu">[ MAIN MENU ]</button>
+    </div>
   </div>
 </div>
 
@@ -78,7 +99,7 @@
       <span>MANUAL // JAWBREAKER SDF-99</span>
       <button id="btn-htp-close">[X] CLOSE</button>
     </div>
-    <div class="htp-sec"><b>GOAL:</b> Aim your 3D SDF skull with the mouse and <b>CLICK</b> or press <b>SPACE</b> on the beat to chomp incoming Stem Orbs and defeat <b>MORPHEUS.EXE</b> on Wave 3.</div>
+    <div class="htp-sec"><b>GOAL:</b> Move through the center lanes, hit incoming Stem Orbs on the beat, and defeat <b>MORPHEUS.EXE</b> on Wave 3.</div>
     <div class="htp-sec">
       <b>4 INSTRUMENT STEM ORBS:</b><br/>
       • <span style="color:#00ffff">CYAN LEAD ORB / LONG RIBBON:</span> Main melody. On long glowing ribbons, <b>HOLD CLICK/SPACE</b> to inhale with GBA vibrato, then release at the tail!<br/>
@@ -88,10 +109,18 @@
     </div>
     <div class="htp-sec">
       <b>HAZARDS &amp; BOSS:</b><br/>
-      • <span style="color:#ff2244">RED SPIKED MINES</span> &amp; <span style="color:#3388ff">MORPHEUS BLUE PILLS:</span> Dodge them! Biting them cracks your Integrity.<br/>
+      • <span style="color:#ff2244">RED SPIKED MINES</span> &amp; <span style="color:#3388ff">MORPHEUS BLUE PILLS:</span> Dodge them! Center-lane hazards are avoided by moving rows; side Blue Pills can be parried.<br/>
       • <span style="color:#ff2244">MORPHEUS RED PILLS:</span> Chomp on beat to damage Morpheus. Below 50% HP he enters Nightmare Phase 2!
     </div>
-    <div class="htp-sec"><b>HOTKEYS:</b> [CLICK / SPACE] Chomp / Hold-Inhale • [T] LSD/Matrix • [V] Record Clip • [1-3 / R / ENTER] Shop Controls.</div>
+    <div class="htp-sec">
+      <b>CONTROLS:</b><br/>
+      • <b>[W / S] OR [UP / DOWN]:</b> Move Skull between Top / Mid / Bottom Center lanes.<br/>
+      • <b>[SPACE]:</b> Chomp Center Orbs / Hold-to-Inhale Data Streams.<br/>
+      • <b>[A / LEFT-CLICK]:</b> Left Hand Smash (Bass Blocks &amp; Left Parries).<br/>
+      • <b>[D / RIGHT-CLICK]:</b> Right Hand Smash (Drum Rings &amp; Right Parries).<br/>
+      • <b>[ESC]:</b> Pause Menu.<br/>
+      • [T] LSD/Matrix • [V] Record Clip • [1-3 / R / ENTER] Shop Controls.
+    </div>
   </div>
 </div>
 
@@ -133,6 +162,11 @@
       <span>OSSUARY TERMINAL // WAVE CLEAR</span>
       <span>SHARDS: <span id="shop-shards" class="hud-gold">0</span></span>
     </div>
+    <div id="shop-limit-txt" style="font-size:11px;color:#00ffff;margin-bottom:8px;"></div>
+    <div id="wave-rating-bar" class="rating-bar">
+      <span id="wave-stars" class="star-display">★★★</span>
+      <span id="wave-acc-txt">ACCURACY: 100% • PERFECTS: 0 • MISSES: 0</span>
+    </div>
     <div id="shop-cards" class="card-grid"></div>
     <div style="display:flex;justify-content:space-between;margin-top:12px;gap:8px;flex-wrap:wrap;">
       <button id="btn-shop-reroll">[R] REROLL (15 SHARDS)</button>
@@ -148,6 +182,7 @@
       <span id="end-title">SIGNAL TERMINATED</span>
       <span id="end-sub" class="hud-gold">+0 BITS</span>
     </div>
+    <div id="end-stars" class="star-display" style="margin-bottom:8px;"></div>
     <div id="end-stats" style="font-size:13px;line-height:1.6;margin-bottom:12px;color:#fff;"></div>
     <div id="end-initials-wrap" style="margin-bottom:14px;">
       <div style="font-size:12px;color:#d4ff00;margin-bottom:6px;">ENTER 3-LETTER OPERATOR INITIALS:</div>
@@ -157,6 +192,18 @@
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button id="btn-retry" class="primary">[ PLAY AGAIN ]</button>
       <button id="btn-end-menu">[ MAIN MENU ]</button>
+    </div>
+  </div>
+</div>
+
+<!-- PAUSE MENU -->
+<div id="scr-pause" class="overlay">
+  <div class="term-panel alt">
+    <div class="term-title">SIGNAL PAUSED // STANDBY</div>
+    <div class="pause-actions">
+      <button id="btn-pause-resume" class="primary">[ESC] RESUME (3s COUNTDOWN)</button>
+      <button id="btn-pause-restart" class="alt">[R] RESTART SONG</button>
+      <button id="btn-pause-menu" class="danger">[M] MAIN MENU</button>
     </div>
   </div>
 </div>

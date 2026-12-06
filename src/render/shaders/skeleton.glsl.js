@@ -1,6 +1,30 @@
 export const SKELETON_SDF = `
 // Foreground Skeleton SDF
 // matId: 1=bone, 2=teeth/grillz, 3=halo/ribring, 4=shades, 5=horns, 6=biteRing/jawSight
+float sdSkeletonHand(vec3 p, float side, float curl) {
+  p.x *= side;
+  float d = sdEllipsoid(p - vec3(0.0, -0.10, 0.0), vec3(0.055, 0.038, 0.032));
+
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float fx = -0.068 + fi * 0.045;
+    float ky = 0.02 + ((i == 1 || i == 2) ? 0.012 : -0.006);
+    vec3 knuckle = vec3(fx, ky, 0.012);
+    vec3 mid = vec3(fx * 1.12, ky + 0.075 * (1.0 - curl * 0.25), 0.012 - 0.045 * curl);
+    vec3 tip = vec3(fx * 1.16, ky + 0.135 * (1.0 - curl * 0.55), 0.012 - 0.115 * curl);
+
+    d = min(d, sdCapsule(p, vec3(fx * 0.45, -0.09, 0.0), vec3(fx, ky, 0.01), 0.013));
+    d = min(d, length(p - knuckle) - 0.020);
+    d = min(d, sdCapsule(p, knuckle, mid, 0.012));
+    d = min(d, sdCapsule(p, mid, tip, 0.0095));
+    d = min(d, length(p - mid) - 0.015);
+  }
+
+  d = min(d, sdCapsule(p, vec3(-0.05, -0.06, 0.01), vec3(-0.115, -0.005, -0.03), 0.014));
+  d = min(d, sdCapsule(p, vec3(-0.115, -0.005, -0.03), vec3(-0.135 + curl * 0.03, 0.055, -0.075 - curl * 0.03), 0.011));
+  return d;
+}
+
 vec2 mapSkeleton(vec3 p) {
   vec3 hp = p - uHeadPos;
   hp.xz *= rot2D(uHeadRot.x);
@@ -55,36 +79,32 @@ vec2 mapSkeleton(vec3 p) {
     if (dHo < d) { d = dHo; mat = 5.0; }
   }
 
-  for (int i = 0; i < 3; i++) {
-    float f = (float(i) + 1.0) / 4.0;
-    vec3 vp = mix(uHeadPos + vec3(0.0, -0.22, 0.04), uSpinePos, f);
-    float dv = sdTorus(p - vp, vec2(0.075 - f * 0.01, 0.026));
-    if (dv < d) { d = dv; mat = 1.0; }
+  vec3 lh = p - uHandL;
+  if (length(lh) - 0.36 < d) {
+    lh.xy *= rot2D(0.18 + uHandTilt);
+    lh.yz *= rot2D(0.35);
+    float dHL = sdSkeletonHand(lh, -1.0, uHandCurl);
+    if (dHL < d) { d = dHL; mat = 1.0; }
   }
-
-  vec3 rp = p - uRibPos;
-  float dStern = sdCapsule(rp, vec3(0.0, 0.24, 0.0), vec3(0.0, -0.22, 0.04), 0.038);
-  if (dStern < d) { d = dStern; mat = 1.0; }
-  for (int r = 0; r < 3; r++) {
-    float ry = 0.16 - float(r) * 0.15;
-    float rad = 0.24 - float(r) * 0.025;
-    vec3 rbp = rp - vec3(0.0, ry, 0.02);
-    float dRib = sdTorus(rbp, vec2(rad, 0.022));
-    dRib = smax(dRib, -(length(rbp - vec3(0.0, 0.0, -rad)) - 0.10), 0.01);
-    if (dRib < d) { d = dRib; mat = 1.0; }
+  vec3 rh = p - uHandR;
+  if (length(rh) - 0.36 < d) {
+    rh.xy *= rot2D(-0.18 - uHandTilt);
+    rh.yz *= rot2D(0.35);
+    float dHR = sdSkeletonHand(rh, 1.0, uHandCurl);
+    if (dHR < d) { d = dHR; mat = 1.0; }
   }
 
   if (uHasHands == 1) {
-    float hBob = sin(uTime * 5.0) * 0.05;
-    vec3 lh = p - (uRibPos + vec3(-0.46, 0.08 + hBob, -0.18));
-    vec3 rh = p - (uRibPos + vec3( 0.46, 0.08 - hBob, -0.18));
-    float dH = min(sdEllipsoid(lh, vec3(0.08, 0.11, 0.04)), sdEllipsoid(rh, vec3(0.08, 0.11, 0.04)));
-    if (dH < d) { d = dH; mat = 1.0; }
+    vec3 lr = p - uHandL - vec3(0.0, -0.14, 0.0);
+    lr.xz *= rot2D(uTime * 2.2);
+    vec3 rr = p - uHandR - vec3(0.0, -0.14, 0.0);
+    rr.xz *= rot2D(-uTime * 2.2);
+    float dRings = min(sdTorus(lr, vec2(0.14, 0.012)), sdTorus(rr, vec2(0.14, 0.012)));
+    if (dRings < d) { d = dRings; mat = 3.0; }
   }
   if (uHasRibRing == 1) {
-    vec3 rrp = rp;
+    vec3 rrp = p - uHeadPos;
     rrp.xz *= rot2D(uTime * 2.8);
-    rrp.xy *= rot2D(0.5);
     float dRR = sdTorus(rrp, vec2(0.38 + uBeatPulse * 0.04, 0.016));
     if (dRR < d) { d = dRR; mat = 3.0; }
   }

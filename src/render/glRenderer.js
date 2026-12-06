@@ -54,8 +54,8 @@ export function createRenderer(canvas, onFatal) {
   }
 
   [
-    'uRes','uTime','uMode','uHeadPos','uHeadRot','uJawAngle','uSpinePos','uRibPos',
-    'uBeatPulse','uShockTime','uBiteCam','uHasHands','uHasRibRing',
+    'uRes','uTime','uMode','uHeadPos','uHeadRot','uJawAngle',
+    'uBeatPulse','uShockTime','uBiteCam','uHandL','uHandR','uSlapFlash','uHandCurl','uHandTilt','uHasHands','uHasRibRing',
     'uCosShades','uCosHalo','uCosHorns','uCosGrillz',
     'uTargets','uTargetMeta','uBossActive','uBossPos','uBossHandL','uBossHandR','uBossFlash','uBossPhase2'
   ].forEach(n => { rmU[n] = gl.getUniformLocation(rmProg, n); });
@@ -91,8 +91,8 @@ export function createRenderer(canvas, onFatal) {
   }
 
   function getCameraBasis() {
-    const ro = [1.36 + G.biteCam * 0.24, 0.54 - G.biteCam * 0.06, 3.38 - G.biteCam * 0.22];
-    const ta = [0.0, -0.05, 0.25];
+    const ro = [0.0, 1.05 - G.biteCam * 0.06, 3.25 - G.biteCam * 0.18];
+    const ta = [0.0, -0.22, -2.5];
     const dx = ta[0] - ro[0], dy = ta[1] - ro[1], dz = ta[2] - ro[2];
     const cl = Math.hypot(dx, dy, dz) || 1;
     const cw = [dx / cl, dy / cl, dz / cl];
@@ -152,6 +152,7 @@ export function createRenderer(canvas, onFatal) {
       metaBuf[i * 4 + 0] = tg.scale;
       metaBuf[i * 4 + 1] = strikeFlash;
       metaBuf[i * 4 + 2] = tg.holdLen || 0.0;
+      metaBuf[i * 4 + 3] = (tg.row !== undefined) ? tg.row : 1.0;
     }
 
     gl.bindVertexArray(vao);
@@ -164,11 +165,14 @@ export function createRenderer(canvas, onFatal) {
     gl.uniform3fv(rmU.uHeadPos, G.headPos);
     gl.uniform2fv(rmU.uHeadRot, G.headRot);
     gl.uniform1f(rmU.uJawAngle, G.jawAngle);
-    gl.uniform3fv(rmU.uSpinePos, G.spinePos);
-    gl.uniform3fv(rmU.uRibPos, G.ribPos);
     gl.uniform1f(rmU.uBeatPulse, G.beatPulse);
     gl.uniform1f(rmU.uShockTime, G.shockTime);
     gl.uniform1f(rmU.uBiteCam, G.biteCam);
+    gl.uniform3fv(rmU.uHandL, G.handLPos);
+    gl.uniform3fv(rmU.uHandR, G.handRPos);
+    gl.uniform1f(rmU.uSlapFlash, Math.min(1.0, Math.max(G.slapTimerL, G.slapTimerR) * 6.0));
+    gl.uniform1f(rmU.uHandCurl, G.handCurl);
+    gl.uniform1f(rmU.uHandTilt, G.handTilt);
     gl.uniform1i(rmU.uHasHands, META.equippedArtifacts.phalanges ? 1 : 0);
     gl.uniform1i(rmU.uHasRibRing, G.runUpgrades.ribring ? 1 : 0);
     gl.uniform1i(rmU.uCosShades, META.equippedCosmetics.shades ? 1 : 0);

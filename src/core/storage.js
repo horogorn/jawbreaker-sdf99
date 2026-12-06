@@ -9,6 +9,8 @@ function loadMeta() {
     return {
       ...base,
       ...parsed,
+      nodeStars: { ...base.nodeStars, ...(parsed.nodeStars || {}) },
+      clearedNodes: { ...base.clearedNodes, ...(parsed.clearedNodes || {}) },
       ownedCosmetics: { ...base.ownedCosmetics, ...(parsed.ownedCosmetics || {}) },
       equippedCosmetics: { ...base.equippedCosmetics, ...(parsed.equippedCosmetics || {}) },
       ownedArtifacts: { ...base.ownedArtifacts, ...(parsed.ownedArtifacts || {}) },

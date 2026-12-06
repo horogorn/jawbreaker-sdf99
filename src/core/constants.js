@@ -32,6 +32,8 @@ export const ARTIFACTS_CATALOG = [
 
 export const DEFAULT_META = {
   bits: 250,
+  nodeStars: {},
+  clearedNodes: {},
   ownedCosmetics: {},
   equippedCosmetics: {},
   ownedArtifacts: {},
@@ -55,6 +57,21 @@ export const SOFT_RAILS = [
   { x: -0.78, y: -0.34 }, // Bottom-Left
   { x:  0.78, y: -0.34 }  // Bottom-Right
 ];
+
+export const HEAD_ROWS = [-0.34, 0.0, 0.34];
+export const CENTER_ROW_COLORS = {
+  0: '#b44dff',
+  1: '#d4ff00',
+  2: '#00ffff'
+};
+
+export const LANE_SLOTS = {
+  left:      { x: -0.78, y:  0.00, col: 'left',   row: 1 },
+  centerBot: { x:  0.00, y: -0.34, col: 'center', row: 0 },
+  centerMid: { x:  0.00, y:  0.00, col: 'center', row: 1 },
+  centerTop: { x:  0.00, y:  0.34, col: 'center', row: 2 },
+  right:     { x:  0.78, y:  0.00, col: 'right',  row: 1 }
+};
 
 export const RUN_UPGRADES = [
   { id: 'reach',    name: 'CERVICAL EXTENSION', cost: 20, desc: 'Longer lunge reach & wider chomp radius.' },

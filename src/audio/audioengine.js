@@ -3,7 +3,7 @@ export const AudioEngine = (() => {
   let echoDelay = null, echoSend = null, echoFb = null;
   let pulse25Wave = null, pulse12Wave = null, bassCurve = null, noiseBuf = null;
   let stemBuses = {};
-  let muted = false, playing = false;
+  let muted = false, playing = false, paused = false;
 
   let bpm = 134, baseBpm = 134;
   let step16 = 0, nextNoteTime = 0, beatCount = 0;
@@ -13,9 +13,16 @@ export const AudioEngine = (() => {
   let currentSection = 'INTRO';
   let currentGenre = null;
   let currentChordFreqs = [220, 277.18, 329.63, 440];
+  let currentChordRootFreq = 220;
   let songBars = [];
   let beatChart = [];
   let inhaleNodes = null;
+  let bossMode = false;
+  let bossPhase2 = false;
+  let dropoutSteps = 0;
+  let bossRootMidi = 52;
+
+  const BOSS_SCALE = [0, 1, 4, 5, 7, 8, 10];
 
   const ARCHETYPES = [
     {
@@ -136,7 +143,7 @@ export const AudioEngine = (() => {
 
   function init() {
     if (ctx) {
-      if (ctx.state === 'suspended') ctx.resume();
+      if (ctx.state === 'suspended' && !paused) ctx.resume();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -412,21 +419,54 @@ export const AudioEngine = (() => {
     const out = destNode || stemBuses.drum.gain;
     const v = ghost ? 0.12 : (accent ? 0.34 : 0.26);
     playNoise(t, ghost ? 0.05 : 0.14, v, ghost ? 2600 : 1900, 0.9, 'highpass', out);
-    playTone('triangle', ghost ? 210 : 185, t, 0.08, ghost ? 0.10 : 0.28, 95, out);
+    playTone('triangle', currentChordRootFreq * (ghost ? 1.0 : 2.0), t, 0.08, ghost ? 0.10 : 0.28, null, out);
   }
 
   function playHat(t, open) {
     playNoise(t, open ? 0.14 : 0.035, open ? 0.11 : 0.075, 7200, 1.0, 'highpass', stemBuses.drum.gain);
   }
 
-  function buildChordMidi(rootMidi, scale, deg, quality) {
-    const base = rootMidi + scale[deg % scale.length];
-    if (quality === 'maj7') return [base, base + 4, base + 7, base + 11];
-    if (quality === 'min7') return [base, base + 3, base + 7, base + 10];
-    if (quality === 'dom7') return [base, base + 4, base + 7, base + 10];
-    if (quality === 'dim7') return [base, base + 3, base + 6, base + 9];
-    if (quality === 'add9') return [base, base + 4, base + 7, base + 14];
-    return [base, base + 4, base + 7, base + 12];
+  function playRiserSweep(t, dur) {
+    if (!noiseBuf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 3.2;
+    filter.frequency.setValueAtTime(350, t);
+    filter.frequency.exponentialRampToValueAtTime(4400, t + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.24, t + dur - 0.005);
+    gain.gain.setValueAtTime(0.001, t + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(stemBuses.drum.gain);
+    src.start(t);
+    src.stop(t + dur + 0.02);
+  }
+
+  function playCrashImpact(t) {
+    const out = stemBuses.drum.gain;
+    playNoise(t, 0.55, 0.26, 3800, 1.0, 'highpass', out);
+    playTone('sine', 110, t, 0.35, 0.42, 32, out);
+  }
+
+  function scaleMidi(rootMidi, scale, stepIdx) {
+    const len = scale.length;
+    const oct = Math.floor(stepIdx / len);
+    const idx = ((stepIdx % len) + len) % len;
+    return rootMidi + scale[idx] + oct * 12;
+  }
+
+  function buildDiatonicChord(rootMidi, scale, deg, add9) {
+    return [
+      scaleMidi(rootMidi, scale, deg),
+      scaleMidi(rootMidi, scale, deg + 2),
+      scaleMidi(rootMidi, scale, deg + 4),
+      scaleMidi(rootMidi, scale, deg + (add9 ? 8 : 6))
+    ];
   }
 
   function voiceLeadChord(prevMidi, targetMidi) {
@@ -466,6 +506,7 @@ export const AudioEngine = (() => {
     if (echoDelay) echoDelay.delayTime.value = (60 / bpm) * 0.75;
 
     const rootMidi = 57 + Math.floor(rng() * 7);
+    bossRootMidi = rootMidi - 5;
     const scale = currentGenre.scale;
 
     const contours = ['ARCH', 'RISING', 'FALLING', 'WAVE'];
@@ -502,10 +543,9 @@ export const AudioEngine = (() => {
       const prog = (sec === 'CHORUS' || sec === 'FINALE') ? currentGenre.chorusProg : currentGenre.verseProg;
       let [deg, qual] = prog[bar % prog.length];
       if (bar === 5 || bar === 11) [deg, qual] = currentGenre.turnaround;
-      if (bar === 14) { deg = 5; qual = 'maj7'; }
 
       const lift = (currentGenre.keyLift && bar >= 12) ? 1 : 0;
-      const rawChord = buildChordMidi(rootMidi + lift, scale, deg, qual);
+      const rawChord = buildDiatonicChord(rootMidi + lift, scale, deg, qual === 'add9');
       const chordMidi = voiceLeadChord(prevVoiced, rawChord);
       prevVoiced = chordMidi;
       const chordFreqs = chordMidi.map(m => midiToFreq(m));
@@ -567,13 +607,73 @@ export const AudioEngine = (() => {
     const bar = songBars[barIdx];
     if (!bar) return;
 
-    currentSection = bar.sec;
-    currentChordFreqs = bar.chordFreqs;
-
     const secPer16 = 60.0 / (bpm * 4.0);
     const swingDelay = (localStep % 2 === 1) ? (secPer16 * currentGenre.swing) : 0.0;
     const ts = t + swingDelay;
     const groove = currentGenre.groove;
+    const fireBeatCallback = (section) => {
+      if (localStep % 4 !== 0 || !onBeatCb) return;
+      const bNum = beatCount++;
+      const delayMs = Math.max(0, (t - ctx.currentTime) * 1000);
+      setTimeout(() => {
+        if (playing && !paused && onBeatCb) onBeatCb(bNum, { section });
+      }, delayMs);
+    };
+
+    const inDropout = dropoutSteps > 0;
+    if (dropoutSteps > 0) dropoutSteps--;
+
+    if (bossMode) {
+      const bossBar = Math.floor(s16 / 16) % 4;
+      const chordDeg = [0, 1, 6, 0][bossBar];
+      const bossChordMidi = buildDiatonicChord(bossRootMidi, BOSS_SCALE, chordDeg, false);
+      currentChordFreqs = bossChordMidi.map(midiToFreq);
+      currentChordRootFreq = midiToFreq(scaleMidi(bossRootMidi, BOSS_SCALE, chordDeg));
+      currentSection = bossPhase2 ? 'NIGHTMARE' : 'BOSS DUEL';
+
+      if (inDropout) {
+        if (localStep % 4 === 0) {
+          playTone('sine', currentChordRootFreq * 0.5, ts, secPer16 * 3.8, 0.22, null, stemBuses.bass.gain);
+        }
+      } else {
+        let kick = localStep === 0 || localStep === 3 || localStep === 6 || localStep === 8 || localStep === 10 || localStep === 14;
+        if (bossPhase2 && (localStep === 1 || localStep === 9)) kick = true;
+        if (kick) playRockKick(ts);
+        if (localStep === 4 || localStep === 12) playRockSnare(ts, true, false);
+        if (bossPhase2 || localStep % 2 === 0) playHat(ts, bossPhase2 && localStep % 2 !== 0);
+
+        if (localStep % 2 === 0 || (bossPhase2 && (localStep === 14 || localStep === 15))) {
+          const bassFreq = currentChordRootFreq * ((localStep === 6 || localStep === 14) ? 1.0 : 0.5);
+          playFmSlapBass(bassFreq, ts, secPer16 * 1.8, localStep % 2 !== 0, stemBuses.bass.gain);
+        }
+
+        const riffSteps = [0, 3, 6, 10, 12];
+        const riffIndex = riffSteps.indexOf(localStep);
+        if (riffIndex !== -1) {
+          const riffDegrees = [0, 1, 2, 4, 1];
+          const riffFreq = midiToFreq(scaleMidi(bossRootMidi, BOSS_SCALE, chordDeg + riffDegrees[riffIndex] + (bossPhase2 ? 7 : 0) + 7));
+          playGbaLead(riffFreq, ts, secPer16 * 1.35, 0.16, '12', stemBuses.lead.gain);
+        }
+        if (localStep === 0 && (bossBar === 0 || bossBar === 1)) {
+          playGbaBrass(currentChordFreqs.map(freq => freq * 2.0), ts, secPer16 * 2.2, stemBuses.brass.gain);
+        }
+      }
+
+      fireBeatCallback(currentSection);
+      return;
+    }
+
+    currentSection = bar.sec;
+    currentChordFreqs = bar.chordFreqs;
+    currentChordRootFreq = midiToFreq(bar.bassRootMidi + 12);
+
+    if (barIdx === 7 && localStep >= 12) {
+      fireBeatCallback(bar.sec);
+      return;
+    }
+
+    if (barIdx === 7 && localStep === 0) playRiserSweep(ts, secPer16 * 12.0);
+    if (barIdx === 8 && localStep === 0) playCrashImpact(ts);
 
     // 1. Drums
     let kick = false, snare = false, ghostSnare = false, openHat = false;
@@ -602,15 +702,21 @@ export const AudioEngine = (() => {
       ghostSnare = (localStep === 7);
     }
 
-    if (bar.isTurnaround && localStep >= 12) {
+    if (barIdx === 7 && localStep < 12) {
+      if (localStep < 8) {
+        if (localStep % 2 === 0) playRockSnare(ts, false, false);
+      } else {
+        playRockSnare(ts, true, false);
+      }
+    } else if (bar.isTurnaround && localStep >= 12) {
       if (localStep === 12 || localStep === 14) playRockSnare(ts, true, false);
       else playTone('triangle', 220 - (localStep - 12) * 32, ts, 0.08, 0.28, 85, stemBuses.drum.gain);
-    } else {
+    } else if (barIdx !== 7) {
       if (kick) playRockKick(ts);
       if (snare) playRockSnare(ts, bar.sec === 'CHORUS', false);
       else if (ghostSnare) playRockSnare(ts, false, true);
     }
-    if (localStep % 2 === 0 || openHat) playHat(ts, openHat);
+    if (barIdx !== 7 && (localStep % 2 === 0 || openHat)) playHat(ts, openHat);
 
     // 2. Genre-Specific FM Slap Basslines
     const bRoot = midiToFreq(bar.bassRootMidi);
@@ -672,14 +778,7 @@ export const AudioEngine = (() => {
     }
 
     // 5. Beat Callback every 4 sixteenth-notes
-    if (localStep % 4 === 0 && onBeatCb) {
-      const bNum = beatCount++;
-      const delayMs = Math.max(0, (t - ctx.currentTime) * 1000);
-      const secSnap = bar.sec;
-      setTimeout(() => {
-        if (playing && onBeatCb) onBeatCb(bNum, { section: secSnap });
-      }, delayMs);
-    }
+    fireBeatCallback(bar.sec);
   }
 
   return {
@@ -698,10 +797,20 @@ export const AudioEngine = (() => {
       bpm = newBpm;
       if (echoDelay) echoDelay.delayTime.value = (60 / bpm) * 0.75;
     },
+    setBossMode(active, isPhase2 = false) {
+      bossMode = !!active;
+      bossPhase2 = !!isPhase2;
+    },
+    triggerDrumDropout(beats) {
+      dropoutSteps = Math.max(0, Math.round(beats * 4));
+    },
     setOnBeat(cb) { onBeatCb = cb; },
     start() {
       init();
+      paused = false;
+      if (ctx.state === 'suspended') ctx.resume();
       resetStems();
+      dropoutSteps = 0;
       playing = true;
       step16 = 0;
       beatCount = 0;
@@ -709,7 +818,22 @@ export const AudioEngine = (() => {
     },
     stop() {
       playing = false;
+      paused = false;
       this.stopInhaleTone();
+    },
+    pause() {
+      paused = true;
+      if (ctx && ctx.state === 'running') ctx.suspend();
+    },
+    resume() {
+      paused = false;
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+    },
+    playCountdownTick(isGo) {
+      init();
+      if (!ctx || muted) return;
+      if (ctx.state === 'suspended') ctx.resume();
+      playTone('square', isGo ? 880 : 440, ctx.currentTime, isGo ? 0.14 : 0.07, 0.18, null, master);
     },
     toggleMute() {
       muted = !muted;
@@ -717,7 +841,7 @@ export const AudioEngine = (() => {
       return muted;
     },
     update() {
-      if (!playing || !ctx) return;
+      if (!playing || paused || !ctx) return;
       const secPer16 = 60.0 / (bpm * 4.0);
       while (nextNoteTime < ctx.currentTime + 0.11) {
         scheduleStep(step16, nextNoteTime);
@@ -734,12 +858,12 @@ export const AudioEngine = (() => {
       return { phase, distFromBeat, bpm };
     },
     playUiHover() {
-      init(); if (!ctx || muted) return;
+      init(); if (!ctx || muted || paused) return;
       const t = ctx.currentTime;
       playTone('triangle', currentChordFreqs[0] * 2.0, t, 0.035, 0.08, currentChordFreqs[0] * 2.4, master);
     },
     playUiClick() {
-      init(); if (!ctx || muted) return;
+      init(); if (!ctx || muted || paused) return;
       const t = ctx.currentTime;
       playTone('square', currentChordFreqs[2] * 2.0, t, 0.06, 0.14, currentChordFreqs[0] * 1.5, master);
       playNoise(t, 0.04, 0.14, 2400, 1.6, 'bandpass', master);
@@ -748,7 +872,16 @@ export const AudioEngine = (() => {
       init(); if (!ctx || muted) return;
       const t = ctx.currentTime;
       playNoise(t, 0.045, 0.22, 1600, 1.4, 'bandpass', master);
-      playTone('triangle', 220, t, 0.045, 0.16, 80, master);
+      playTone('triangle', currentChordRootFreq * 2.0, t, 0.045, 0.16, null, master);
+    },
+    playParrySlap(isPerfect) {
+      init(); if (!ctx || muted) return;
+      const t = ctx.currentTime;
+      playNoise(t, 0.07, 0.28, 3600, 1.3, 'highpass', master);
+      if (isPerfect) {
+        playTone('triangle', currentChordFreqs[2] * 2.0, t, 0.14, 0.20, null, master);
+        boostStem('drum');
+      }
     },
     playPerfectCrunch(combo) {
       init(); if (!ctx || muted) return;
@@ -761,7 +894,7 @@ export const AudioEngine = (() => {
     playGrazeCrunch() {
       init(); if (!ctx || muted) return;
       const t = ctx.currentTime;
-      playTone('triangle', 190, t, 0.06, 0.16, 95, master);
+      playTone('triangle', currentChordFreqs[0] * 2.0, t, 0.06, 0.16, null, master);
       playNoise(t, 0.05, 0.14, 1200, 1.2, 'bandpass', master);
     },
     playStemCrunch(stem, isPerfect, combo) {
@@ -779,7 +912,7 @@ export const AudioEngine = (() => {
         playNoise(t, 0.06, 0.22, 3200, 1.2, 'bandpass', master);
       } else if (stem === 'drum') {
         playRockSnare(t, true, false, master);
-        playTone('triangle', 260, t + 0.04, 0.09, 0.30, 110, master);
+        playTone('triangle', currentChordRootFreq * 2.0, t + 0.04, 0.09, 0.30, null, master);
         playNoise(t, 0.18, 0.22, 5400, 0.8, 'highpass', master);
       } else {
         this.playPerfectCrunch(combo);

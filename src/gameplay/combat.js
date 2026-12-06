@@ -5,6 +5,12 @@ import { AudioEngine } from '../audio/audioEngine.js';
 import { flashStemLed, spawnPopText, updateHUD } from '../ui/hud.js';
 
 export function createCombat({ onOpenShop, onEndGame }) {
+  function recordSongHit(isPerfect) {
+    G.songHits++;
+    G.missStreak = 0;
+    if (isPerfect) G.songPerfects++;
+  }
+
   function triggerCrunchImpact(stem) {
     if (stem === 'brass' || stem === 'boss') {
       G.hitStop = 0.045;
@@ -46,6 +52,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
 
     const idx = G.targets.indexOf(tg);
     const finished = tg.holdLen <= 0.45;
+    recordSongHit(finished);
     if (idx !== -1) G.targets.splice(idx, 1);
 
     G.jawAngle = 0.06;
@@ -71,7 +78,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
   }
 
   function triggerBite() {
-    if (G.screen !== 'play') return;
+    if (G.screen !== 'play' || G.paused || G.countdown > 0) return;
 
     G.headVel[2] -= (G.runUpgrades.reach || META.equippedArtifacts.overclock) ? 10.5 : 8.5;
     G.jawAngle = 0.64;
@@ -90,10 +97,12 @@ export function createCombat({ onOpenShop, onEndGame }) {
 
     for (let i = G.targets.length - 1; i >= 0; i--) {
       const tg = G.targets[i];
+      if (tg.col !== 'center' || tg.row !== G.headRow) continue;
       const dz = Math.abs(tg.z - G.headPos[2]);
+      const dy = Math.abs(tg.y - G.headPos[1]);
       const dxy = Math.hypot(tg.x - G.headPos[0], tg.y - G.headPos[1]);
 
-      if (dz < 1.50 && dxy < catchR) {
+      if (dz < 1.50 && dy < 0.28 && dxy < catchR) {
         if (tg.type === 3) {
           G.targets.splice(i, 1);
           if (G.mineShield > 0) {
@@ -126,6 +135,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
         if (tg.type === 4) {
           G.targets.splice(i, 1);
           const dmg = isPerfect ? 2 : 1;
+          recordSongHit(isPerfect);
           G.bossHp -= dmg;
           G.bossFlash = 1.0;
           G.shockTime = 0.0;
@@ -160,14 +170,17 @@ export function createCombat({ onOpenShop, onEndGame }) {
 
         if (tg.type === 2 && !isPerfect && !G.runUpgrades.titanium && tg.hp > 1) {
           tg.hp--;
+          recordSongHit(false);
           tg.z -= 1.2;
           AudioEngine.playGrazeCrunch();
           spawnPopText('ARMORED!', G.mx, G.my, '#ffd700', false);
           G.glitch = 0.35;
+          updateHUD();
           return;
         }
 
         G.targets.splice(i, 1);
+        recordSongHit(isPerfect);
         const stem = tg.stem || 'lead';
         flashStemLed(stem);
 
@@ -212,6 +225,88 @@ export function createCombat({ onOpenShop, onEndGame }) {
     }
   }
 
+  function triggerHandHit(side) {
+    if (G.screen !== 'play' || G.paused || G.countdown > 0 || (side !== 'left' && side !== 'right')) return;
+    const isLeft = side === 'left';
+    const cooldown = isLeft ? G.slapCooldownL : G.slapCooldownR;
+    if (cooldown > 0) return;
+    if (isLeft) {
+      G.slapTimerL = 0.16;
+      G.slapCooldownL = 0.18;
+    } else {
+      G.slapTimerR = 0.16;
+      G.slapCooldownR = 0.18;
+    }
+
+    const { distFromBeat } = AudioEngine.getBeatInfo();
+    const perfWin = META.equippedArtifacts.redpill ? 0.24 : 0.18;
+    const onBeat = distFromBeat <= perfWin;
+    let closest = null;
+    let closestDist = 1e5;
+
+    for (let i = 0; i < G.targets.length; i++) {
+      const tg = G.targets[i];
+      if (tg.col !== side || tg.reflected) continue;
+      const dz = Math.abs(tg.z - 0.85);
+      if (dz >= 1.55) continue;
+      if (dz < closestDist) {
+        closest = tg;
+        closestDist = dz;
+      }
+    }
+
+    if (!closest) {
+      AudioEngine.playParrySlap(false);
+      return;
+    }
+
+    if (closest.type === 3 || closest.type === 5) {
+      closest.reflected = true;
+      closest.vz = -18.0;
+      recordSongHit(onBeat);
+      G.score += 150 * G.combo;
+      G.shards += 5;
+      if (onBeat) {
+        G.combo++;
+        G.maxCombo = Math.max(G.maxCombo, G.combo);
+        G.perfects++;
+      }
+      G.hitStop = 0.032;
+      G.shakeX = isLeft ? -2.4 : 2.4;
+      G.glitch = 0.42;
+      AudioEngine.playParrySlap(onBeat);
+      spawnPopText(closest.type === 5 ? 'NO SLEEP!!' : 'PARRY!!', isLeft ? -0.45 : 0.45, 0, '#00ffff', onBeat);
+      updateHUD();
+      return;
+    }
+
+    G.targets.splice(G.targets.indexOf(closest), 1);
+    recordSongHit(onBeat);
+    const stem = closest.stem || (closest.type === 6 ? 'bass' : (closest.type === 7 ? 'drum' : 'lead'));
+    flashStemLed(stem);
+    G.hitStop = 0.032;
+    G.shakeX = isLeft ? -1.6 : 1.6;
+    G.shakeY = 0.5;
+    G.glitch = onBeat ? 0.5 : 0.18;
+    if (onBeat) {
+      const mult = META.equippedArtifacts.redpill ? 2.5 : 2.0;
+      G.combo++;
+      G.maxCombo = Math.max(G.maxCombo, G.combo);
+      G.score += Math.round(100 * mult * G.combo);
+      G.shards += 6;
+      G.perfects++;
+    } else {
+      G.score += Math.round(60 * G.combo);
+      G.shards += 3;
+    }
+    AudioEngine.playStemCrunch(stem, onBeat, G.combo);
+    AudioEngine.playParrySlap(onBeat);
+    const stemColor = stem === 'bass' ? '#ff00cc' : (stem === 'drum' ? '#ff8800' : '#00ffff');
+    const stemLabel = stem === 'bass' ? 'BASS THUMP!' : (stem === 'drum' ? 'SNARE CRACK!' : 'SMASH!!');
+    spawnPopText(onBeat ? stemLabel : 'GRAZE', isLeft ? -0.45 : 0.45, 0, onBeat ? stemColor : '#00ffff', onBeat);
+    updateHUD();
+  }
+
   function updateTargets(simDt) {
     if (G.inhalingTarget) {
       const itg = G.inhalingTarget;
@@ -238,7 +333,30 @@ export function createCombat({ onOpenShop, onEndGame }) {
       const tg = G.targets[i];
       if (tg !== G.inhalingTarget) tg.z += tg.vz * simDt;
       const dxy = Math.hypot(tg.x - G.headPos[0], tg.y - G.headPos[1]);
-      if (tg.type !== 3 && tg.type !== 5 && tg.z > -9.5 && tg.z < 1.55 && dxy < 0.72) {
+      if (tg.reflected) {
+        if (G.bossActive && tg.type === 5 && tg.z <= G.bossPos[2] + 1.4) {
+          G.targets.splice(i, 1);
+          G.bossHp -= 1;
+          G.bossFlash = 1.0;
+          G.shockTime = 0.0;
+          G.glitch = 0.65;
+          AudioEngine.playPerfectCrunch(G.combo);
+          spawnPopText('COUNTERED!!', G.mx, G.my, '#d4ff00', true);
+          updateHUD();
+          if (G.bossHp <= 0) {
+            AudioEngine.playCrowdCheer(true);
+            G.score += 2500 * G.loop;
+            G.shards += 40;
+            G.loop++;
+            G.wave = 0;
+            onOpenShop();
+          }
+        } else if (tg.z < -16.0) {
+          G.targets.splice(i, 1);
+        }
+        continue;
+      }
+      if (tg.col === 'center' && tg.row === G.headRow && tg.type !== 3 && tg.type !== 5 && tg.z > -9.5 && tg.z < 1.55 && dxy < 0.72) {
         const scoreDist = Math.abs(tg.z - 0.85) + dxy * 2.0;
         if (scoreDist < lockedDist) {
           lockedDist = scoreDist;
@@ -261,7 +379,19 @@ export function createCombat({ onOpenShop, onEndGame }) {
           updateHUD();
         } else if (tg.type === 1 || tg.type === 2 || tg.type === 6 || tg.type === 7) {
           G.combo = 1;
+          G.songMisses++;
+          G.missStreak++;
           AudioEngine.muffleStem(tg.stem || 'lead');
+          if (G.missStreak >= G.maxMissesBeforeCrack) {
+            G.missStreak = 0;
+            takeDamage('SIGNAL LOST!');
+            if (G.hp <= 0) {
+              G.targets.splice(i, 1);
+              return lockedTarget;
+            }
+          } else {
+            spawnPopText('MISS (' + G.missStreak + '/' + G.maxMissesBeforeCrack + ')', G.mx, G.my, '#ff2244', false);
+          }
           updateHUD();
         }
         G.targets.splice(i, 1);
@@ -271,5 +401,5 @@ export function createCombat({ onOpenShop, onEndGame }) {
     return lockedTarget;
   }
 
-  return { triggerBite, releaseBite, takeDamage, updateTargets };
+  return { triggerBite, releaseBite, triggerHandHit, takeDamage, updateTargets };
 }

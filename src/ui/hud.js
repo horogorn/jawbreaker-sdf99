@@ -1,4 +1,4 @@
-import { STEM_COLORS } from '../core/constants.js';
+import { CENTER_ROW_COLORS, STEM_COLORS } from '../core/constants.js';
 import { META } from '../core/storage.js';
 import { G } from '../core/state.js';
 import { AudioEngine } from '../audio/audioEngine.js';
@@ -44,6 +44,11 @@ export function spawnPopText(text, normX, normY, color, big) {
 export function updateHUD() {
   document.getElementById('hud-score').textContent = G.score;
   document.getElementById('hud-combo').textContent = 'x' + G.combo;
+  const totalNotes = G.songHits + G.songMisses;
+  const accuracy = totalNotes > 0 ? Math.round((G.songHits / totalNotes) * 100) : 100;
+  const accuracyEl = document.getElementById('hud-acc');
+  accuracyEl.textContent = accuracy + '%';
+  accuracyEl.style.color = accuracy >= 92 ? '#d4ff00' : (accuracy >= 75 ? '#00ffff' : '#ff2244');
   document.getElementById('hud-hp').textContent = '█'.repeat(Math.max(0, G.hp)) + '░'.repeat(Math.max(0, G.maxHp - G.hp));
   document.getElementById('hud-shards').textContent = G.shards;
   document.getElementById('hud-wave').textContent = G.wave;
@@ -90,11 +95,14 @@ export function updateReticle(lockedTarget, projectWorldToScreen) {
   const distZ = Math.abs(lockedTarget.z - 0.85);
   const inStrike = distZ < 1.35;
   const stemCol = STEM_COLORS[lockedTarget.stem] || '#00ffff';
+  const targetCol = lockedTarget.type === 1
+    ? (CENTER_ROW_COLORS[lockedTarget.row] || stemCol)
+    : stemCol;
 
   lockBracketEl.style.display = 'block';
   lockBracketEl.style.left = sp.x + 'px';
   lockBracketEl.style.top = sp.y + 'px';
-  lockBracketEl.style.color = stemCol;
+  lockBracketEl.style.color = targetCol;
   lockBracketEl.textContent = inStrike ? '][' : '[ + ]';
   lockBracketEl.classList.toggle('strike-now', inStrike);
 
@@ -105,7 +113,7 @@ export function updateReticle(lockedTarget, projectWorldToScreen) {
   approachReticleEl.style.top = sp.y + 'px';
   approachReticleEl.style.width = sz + 'px';
   approachReticleEl.style.height = sz + 'px';
-  approachReticleEl.style.borderColor = inStrike ? '#ffffff' : stemCol;
+  approachReticleEl.style.borderColor = targetCol;
 }
 
 export function updateBeatRail(phase) {

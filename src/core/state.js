@@ -5,11 +5,21 @@ export const G = {
   mode: 0,
   useDailySeed: false,
   runRng: mulberry32(1337),
+  gameMode: 'story',
+  activeNodeId: null,
+  shopPurchasesLeft: 1,
 
   score: 0,
   combo: 1,
   maxCombo: 1,
   perfects: 0,
+  songHits: 0,
+  songPerfects: 0,
+  songMisses: 0,
+  missStreak: 0,
+  maxMissesBeforeCrack: 3,
+  lastWaveStars: 0,
+  lastWaveAcc: 0,
   hp: 3,
   maxHp: 3,
   shards: 0,
@@ -20,6 +30,7 @@ export const G = {
 
   mx: 0,
   my: 0,
+  headRow: 1,
   headPos: [0, 0, 0.85],
   headVel: [0, 0, 0],
   headRot: [0, 0],
@@ -29,6 +40,19 @@ export const G = {
   ribVel: [0, 0, 0],
   jawAngle: 0.06,
   jawTimer: 0,
+  handCurl: 0.45,
+  handTilt: 0.0,
+  handLPos: [-0.62, -0.45, 0.95],
+  handLVel: [0, 0, 0],
+  handRPos: [0.62, -0.45, 0.95],
+  handRVel: [0, 0, 0],
+  slapTimerL: 0,
+  slapCooldownL: 0,
+  slapTimerR: 0,
+  slapCooldownR: 0,
+  paused: false,
+  countdown: 0,
+  countdownMode: null,
 
   glitch: 0,
   shockTime: 9.0,
@@ -52,3 +76,11 @@ export const G = {
   bossFlash: 0,
   bossPhase2: false
 };
+
+export function computeSongRating(hits, perfects, misses) {
+  const total = hits + misses;
+  const acc = total > 0 ? Math.round((hits / total) * 100) : 100;
+  const perfRatio = total > 0 ? (perfects / total) : 1.0;
+  const stars = acc >= 92 && perfRatio >= 0.55 ? 3 : (acc >= 75 ? 2 : 1);
+  return { stars, acc };
+}

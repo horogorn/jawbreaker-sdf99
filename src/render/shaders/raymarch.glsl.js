@@ -14,11 +14,14 @@ uniform int uMode;
 uniform vec3 uHeadPos;
 uniform vec2 uHeadRot;
 uniform float uJawAngle;
-uniform vec3 uSpinePos;
-uniform vec3 uRibPos;
 uniform float uBeatPulse;
 uniform float uShockTime;
 uniform float uBiteCam;
+uniform vec3 uHandL;
+uniform vec3 uHandR;
+uniform float uSlapFlash;
+uniform float uHandCurl;
+uniform float uHandTilt;
 
 uniform int uHasHands;
 uniform int uHasRibRing;
@@ -41,10 +44,11 @@ ${SDF_COMMON}
 ${SKELETON_SDF}
 ${BOSSES_SDF}
 
-vec3 mapWorld(vec3 p) {
+vec4 mapWorld(vec3 p) {
   float bestD = 1e5;
   float bestM = 0.0;
   float bestFl = 0.0;
+  float bestRow = 1.0;
 
   for (int i = 0; i < 10; i++) {
     vec4 tg = uTargets[i];
@@ -91,15 +95,20 @@ vec3 mapWorld(vec3 p) {
       d = sdTorus(rq.xzy, vec2(0.24 * sc, 0.065 * sc));
     }
 
-    if (d < bestD) { bestD = d; bestM = tg.w; bestFl = fl; }
+    if (d < bestD) {
+      bestD = d;
+      bestM = tg.w;
+      bestFl = fl;
+      bestRow = uTargetMeta[i].w;
+    }
   }
 
   if (uBossActive == 1) {
     vec2 bm = mapBossMorpheus(p);
-    if (bm.x < bestD) { bestD = bm.x; bestM = bm.y; bestFl = uBossFlash; }
+    if (bm.x < bestD) { bestD = bm.x; bestM = bm.y; bestFl = uBossFlash; bestRow = 1.0; }
   }
 
-  return vec3(bestD, bestM, bestFl);
+  return vec4(bestD, bestM, bestFl, bestRow);
 }
 
 vec3 calcNormalWorld(vec3 p) {
@@ -154,11 +163,59 @@ vec3 renderTunnel(vec3 ro, vec3 rd) {
   return (baseCol * (grid * (0.28 + uBeatPulse * 0.18) + rain * 0.22) + vec3(0.8, 1.0, 1.0) * shock * 0.7) * fog;
 }
 
+vec3 renderRunways(vec3 ro, vec3 rd, float maxT) {
+  const vec2 lanePos[5] = vec2[5](
+    vec2(-0.78,  0.00),
+    vec2( 0.00,  0.34),
+    vec2( 0.00,  0.00),
+    vec2( 0.00, -0.34),
+    vec2( 0.78,  0.00)
+  );
+  const vec3 laneCol[5] = vec3[5](
+    vec3(0.95, 0.05, 0.85),
+    vec3(0.00, 0.95, 1.00),
+    vec3(0.83, 1.00, 0.00),
+    vec3(0.70, 0.28, 1.00),
+    vec3(1.00, 0.52, 0.06)
+  );
+
+  int activeCenter = 2;
+  float activeDist = abs(uHeadPos.y);
+  if (abs(uHeadPos.y - 0.34) < activeDist) {
+    activeCenter = 1;
+    activeDist = abs(uHeadPos.y - 0.34);
+  }
+  if (abs(uHeadPos.y + 0.34) < activeDist) activeCenter = 3;
+
+  if (abs(rd.z) < 1e-4) return vec3(0.0);
+  float tStart = (0.85 - ro.z) / rd.z;
+  float tEnd = (-15.5 - ro.z) / rd.z;
+  float tLo = max(0.0, min(tStart, tEnd));
+  float tHi = min(maxT, max(tStart, tEnd));
+  if (tHi < tLo) return vec3(0.0);
+
+  vec3 col = vec3(0.0);
+  float xyDenom = max(dot(rd.xy, rd.xy), 1e-4);
+  for (int i = 0; i < 5; i++) {
+    vec2 lane = lanePos[i];
+    float tClosest = dot(lane - ro.xy, rd.xy) / xyDenom;
+    float t = clamp(tClosest, tLo, tHi);
+    vec3 rp = ro + rd * t;
+    float dist = length(rp.xy - lane);
+    float dash = 0.65 + 0.35 * smoothstep(0.4, 0.9, sin(rp.z * 2.2 - uTime * 14.0));
+    float lineGlow = exp(-dist * 38.0) * exp(-t * 0.10) * dash;
+    float strike = exp(-abs(rp.z - 0.85) * 18.0) * (0.6 + uBeatPulse * 0.6) * exp(-dist * 38.0);
+    float activeBoost = (i == activeCenter) ? 1.45 : 1.0;
+    col += laneCol[i] * activeBoost * (lineGlow + strike);
+  }
+  return col;
+}
+
 void main() {
   vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
 
-  vec3 ro = vec3(1.36 + uBiteCam * 0.24, 0.54 - uBiteCam * 0.06, 3.38 - uBiteCam * 0.22);
-  vec3 ta = vec3(0.0, -0.05, 0.25);
+  vec3 ro = vec3(0.0, 1.05 - uBiteCam * 0.06, 3.25 - uBiteCam * 0.18);
+  vec3 ta = vec3(0.0, -0.22, -2.5);
   vec3 cw = normalize(ta - ro);
   vec3 cu = normalize(cross(cw, vec3(0.0, 1.0, 0.0)));
   vec3 cv = cross(cu, cw);
@@ -170,7 +227,7 @@ void main() {
 
   float tw = 0.2;
   float hitW = 0.0;
-  vec3 resW = vec3(0.0);
+  vec4 resW = vec4(0.0);
   for (int i = 0; i < 60; i++) {
     vec3 p = ro + rd * tw;
     resW = mapWorld(p);
@@ -190,8 +247,13 @@ void main() {
     vec3 objCol = vec3(1.0);
 
     if (m < 1.5) {
-      vec3 c1 = (uMode == 1) ? vec3(0.1, 1.0, 0.45) : vec3(0.0, 0.95, 1.0);
-      objCol = c1 * (0.22 + 0.85 * diff) + vec3(0.85, 1.0, 0.3) * (rim * 1.1 + spec * 1.1);
+      float row = resW.w;
+      vec3 c1;
+      if (uMode == 1) c1 = vec3(0.1, 1.0, 0.45);
+      else if (row > 1.5) c1 = vec3(0.0, 0.95, 1.0);
+      else if (row > 0.5) c1 = vec3(0.83, 1.0, 0.0);
+      else c1 = vec3(0.72, 0.30, 1.0);
+      objCol = c1 * (0.22 + 0.85 * diff) + mix(c1, vec3(1.0), 0.72) * (rim * 1.1 + spec * 1.1);
     } else if (m < 2.5) {
       objCol = vec3(1.0, 0.80, 0.12) * (0.20 + 0.90 * diff) + vec3(1.0, 0.98, 0.75) * (rim * 1.0 + spec * 1.3);
     } else if (m < 3.5) {
@@ -226,10 +288,12 @@ void main() {
     col = objCol;
   }
 
-  vec3 cSph = (uHeadPos + uRibPos) * 0.5;
+  col += renderRunways(ro, rd, hitW > 0.5 ? tw : 20.0);
+
+  vec3 cSph = uHeadPos;
   vec3 oc = ro - cSph;
   float bs = dot(oc, rd);
-  float cs = dot(oc, oc) - 1.75 * 1.75;
+  float cs = dot(oc, oc) - 2.35 * 2.35;
   float ds = bs * bs - cs;
   if (ds > 0.0) {
     float ts = max(0.05, -bs - sqrt(ds));
@@ -245,41 +309,53 @@ void main() {
     }
 
     if (hitS > 0.5) {
-      vec3 p = ro + rd * ts;
-      vec3 n = calcNormalSkel(p);
-      float ao = calcAOSkel(p, n);
-      float diff = max(dot(n, lightDir), 0.0);
-      float rim = pow(1.0 - max(dot(n, -rd), 0.0), 2.5);
-      float spec = pow(max(dot(reflect(-lightDir, n), -rd), 0.0), 22.0);
-      float m = resS.y;
-      vec3 sCol;
+      vec3 ps = ro + rd * ts;
+      vec3 ns = calcNormalSkel(ps);
+      float ao = calcAOSkel(ps, ns);
+      float diff = max(dot(ns, lightDir), 0.0);
+      float rim = pow(1.0 - max(dot(ns, -rd), 0.0), 2.5);
+      float spec = pow(max(dot(reflect(-lightDir, ns), -rd), 0.0), 22.0);
+      float ms = resS.y;
+      vec3 skelCol;
 
-      if (m < 1.5) {
+      if (ms < 1.5) {
         float shade = (0.10 + 0.82 * diff) * ao + 0.62 * rim;
         if (uMode == 1) {
-          sCol = mix(vec3(0.02, 0.25, 0.08), vec3(0.25, 1.0, 0.45), clamp(shade, 0.0, 1.0)) + vec3(0.5, 0.2, 1.0) * rim * 0.55;
+          skelCol = mix(vec3(0.02, 0.25, 0.08), vec3(0.25, 1.0, 0.45), clamp(shade, 0.0, 1.0)) + vec3(0.5, 0.2, 1.0) * rim * 0.55;
         } else {
-          float hueT = 0.42 * n.x + 0.34 * n.y + 0.48 * clamp(shade, 0.0, 1.0) + uTime * 0.14;
-          sCol = lsdPalette(hueT) * clamp(shade * 1.15, 0.0, 1.35) + vec3(0.9, 1.0, 1.0) * spec * 0.45 * ao;
+          float hueT = 0.42 * ns.x + 0.34 * ns.y + 0.48 * clamp(shade, 0.0, 1.0) + uTime * 0.14;
+          skelCol = lsdPalette(hueT) * clamp(shade * 1.15, 0.0, 1.35) + vec3(0.9, 1.0, 1.0) * spec * 0.45 * ao;
         }
-        sCol *= smoothstep(0.08, 0.45, ao);
-      } else if (m < 2.5) {
+        if (uSlapFlash > 0.05) {
+          skelCol = mix(skelCol, vec3(0.55, 1.0, 1.0), uSlapFlash * (0.38 + spec * 0.62));
+        }
+        skelCol *= smoothstep(0.08, 0.45, ao);
+      } else if (ms < 2.5) {
         if (uCosGrillz == 1) {
-          sCol = vec3(1.0, 0.82, 0.18) * (0.25 + 0.85 * diff) * ao + vec3(1.0, 0.98, 0.85) * (spec * 1.8 + rim * 0.9);
+          skelCol = vec3(1.0, 0.82, 0.18) * (0.25 + 0.85 * diff) * ao + vec3(1.0, 0.98, 0.85) * (spec * 1.8 + rim * 0.9);
         } else {
-          sCol = vec3(0.92, 0.98, 1.0) * (0.28 + 0.80 * diff) * ao + vec3(0.0, 1.0, 1.0) * (rim * 0.6 + uBiteCam * 0.8);
+          skelCol = vec3(0.92, 0.98, 1.0) * (0.28 + 0.80 * diff) * ao + vec3(0.0, 1.0, 1.0) * (rim * 0.6 + uBiteCam * 0.8);
         }
-      } else if (m < 3.5) {
-        sCol = lsdPalette(uTime * 0.5 + p.x) * (0.95 + rim * 0.8);
-      } else if (m < 4.5) {
-        sCol = vec3(0.02, 0.04, 0.05) + vec3(0.0, 1.0, 0.55) * (rim * 1.3 + spec * 1.6);
-      } else if (m < 5.5) {
-        sCol = vec3(1.0, 0.12, 0.55) * (0.25 + 0.85 * diff) * ao + vec3(1.0, 0.85, 0.2) * (rim * 1.1 + spec * 0.9);
+      } else if (ms < 3.5) {
+        skelCol = lsdPalette(uTime * 0.5 + ps.x) * (0.95 + rim * 0.8);
+      } else if (ms < 4.5) {
+        skelCol = vec3(0.02, 0.04, 0.05) + vec3(0.0, 1.0, 0.55) * (rim * 1.3 + spec * 1.6);
+      } else if (ms < 5.5) {
+        skelCol = vec3(1.0, 0.12, 0.55) * (0.25 + 0.85 * diff) * ao + vec3(1.0, 0.85, 0.2) * (rim * 1.1 + spec * 0.9);
       } else {
         vec3 sightCol = mix(vec3(0.0, 0.95, 1.0), vec3(1.0, 1.0, 1.0), uBiteCam);
-        sCol = mix(col, sightCol, 0.52 + uBiteCam * 0.48);
+        skelCol = mix(col, sightCol, 0.52 + uBiteCam * 0.48);
       }
-      col = sCol;
+
+      if (ms < 1.5 && abs(ps.x) < 0.42) {
+        float fresnel = pow(1.0 - max(dot(ns, -rd), 0.0), 2.2);
+        vec3 rimCol = (uMode == 1) ? vec3(0.0, 1.0, 0.45) : vec3(0.0, 0.95, 1.0);
+        skelCol += rimCol * fresnel * 0.45;
+        float skelAlpha = mix(0.42, 0.96, fresnel);
+        col = mix(col, skelCol, skelAlpha);
+      } else {
+        col = skelCol;
+      }
     }
   }
 
