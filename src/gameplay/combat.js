@@ -7,6 +7,7 @@ import { flashStemLed, spawnPopText, updateHUD } from '../ui/hud.js';
 export function createCombat({ onOpenShop, onEndGame }) {
   function recordSongHit(isPerfect) {
     G.songHits++;
+    if (G.teachingSegment === 'test') G.teachingTestHits++;
     G.missStreak = 0;
     if (isPerfect) G.songPerfects++;
   }
@@ -48,6 +49,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
     if (!G.inhalingTarget) return;
     const tg = G.inhalingTarget;
     G.inhalingTarget = null;
+    G.holdKeyCode = null;
     AudioEngine.stopInhaleTone();
 
     const idx = G.targets.indexOf(tg);
@@ -77,8 +79,58 @@ export function createCombat({ onOpenShop, onEndGame }) {
     updateHUD();
   }
 
-  function triggerBite() {
+  function triggerBite(row, keyCode) {
     if (G.screen !== 'play' || G.paused || G.countdown > 0) return;
+
+    if (G.inhalingTarget) releaseBite();
+    G.headRow = row;
+
+    if (G.biteLockout > 0) {
+      G.headVel[2] -= 8.5;
+      G.jawAngle = 0.64;
+      G.jawTimer = 0.12;
+      spawnPopText('DODGE', G.mx, G.my, '#00ffff', false);
+      return;
+    }
+
+    const candidates = [];
+    for (let i = G.targets.length - 1; i >= 0; i--) {
+      const tg = G.targets[i];
+      if (tg.col === 'center' && tg.row === row && !tg.reflected && Math.abs(tg.z - 0.85) < 1.50) {
+        candidates.push(tg);
+      }
+    }
+
+    if (candidates.length === 0) {
+      G.headVel[2] -= 8.5;
+      G.jawAngle = 0.64;
+      G.jawTimer = 0.12;
+      G.biteLockout = 0.18;
+      AudioEngine.playJawSnap();
+      return;
+    }
+
+    const hazardsOnly = candidates.every(tg => tg.type === 3 || tg.type === 5);
+    if (hazardsOnly) {
+      G.headVel[2] -= 8.5;
+      spawnPopText('DODGE', G.mx, G.my, '#00ffff', false);
+      if (G.teachingSegment === 'test' && candidates.some(tg => tg.type === 3)) {
+        G.teachingHazardsHandled++;
+      }
+      return;
+    }
+
+    let tg = null;
+    let nearestDz = Infinity;
+    for (const candidate of candidates) {
+      if (candidate.type === 3 || candidate.type === 5) continue;
+      const dz = Math.abs(candidate.z - 0.85);
+      if (dz < nearestDz) {
+        nearestDz = dz;
+        tg = candidate;
+      }
+    }
+    if (!tg) return;
 
     G.headVel[2] -= (G.runUpgrades.reach || META.equippedArtifacts.overclock) ? 10.5 : 8.5;
     G.jawAngle = 0.64;
@@ -86,44 +138,26 @@ export function createCombat({ onOpenShop, onEndGame }) {
     AudioEngine.playJawSnap();
 
     const { distFromBeat } = AudioEngine.getBeatInfo();
-    const perfWin = META.equippedArtifacts.redpill ? 0.24 : 0.18;
+    const perfWin = G.teachingStage ? 0.18 : (META.equippedArtifacts.redpill ? 0.24 : 0.18);
     const onBeat = distFromBeat <= perfWin;
 
     let catchR = 0.80;
-    if (META.equippedArtifacts.overclock) catchR *= 1.25;
-    if (G.runUpgrades.reach) catchR += 0.18;
-    if (META.equippedArtifacts.phalanges) catchR += 0.14;
+    if (!G.teachingStage) {
+      if (META.equippedArtifacts.overclock) catchR *= 1.25;
+      if (G.runUpgrades.reach) catchR += 0.18;
+      if (META.equippedArtifacts.phalanges) catchR += 0.14;
+    }
     const tightR = catchR * 0.70;
 
-    for (let i = G.targets.length - 1; i >= 0; i--) {
-      const tg = G.targets[i];
-      if (tg.col !== 'center' || tg.row !== G.headRow) continue;
-      const dz = Math.abs(tg.z - G.headPos[2]);
-      const dy = Math.abs(tg.y - G.headPos[1]);
-      const dxy = Math.hypot(tg.x - G.headPos[0], tg.y - G.headPos[1]);
-
-      if (dz < 1.50 && dy < 0.28 && dxy < catchR) {
-        if (tg.type === 3) {
-          G.targets.splice(i, 1);
-          if (G.mineShield > 0) {
-            G.mineShield--;
-            spawnPopText('HAND DEFLECT!', G.mx, G.my, '#00ffff', false);
-            G.glitch = 0.5;
-          } else {
-            takeDamage('MINE BITE!');
-          }
-          return;
-        }
-        if (tg.type === 5) {
-          G.targets.splice(i, 1);
-          takeDamage('BACK TO SLEEP...');
-          return;
-        }
-
-        const isPerfect = onBeat && dxy <= tightR;
+    const dxy = Math.hypot(tg.x - G.headPos[0], tg.y - G.headPos[1]);
+    const isPerfect = onBeat && dxy <= tightR;
 
         if (tg.type === 1 && tg.holdLen > 0.25) {
           G.inhalingTarget = tg;
+          G.holdKeyCode = keyCode || null;
+          if (tg.holdTailZ !== undefined) {
+            tg.holdLen = Math.max(0.05, tg.holdTailZ - tg.z);
+          }
           G.inhaleTick = 0;
           G.jawAngle = 0.96;
           flashStemLed('lead');
@@ -221,8 +255,6 @@ export function createCombat({ onOpenShop, onEndGame }) {
         }
         updateHUD();
         return;
-      }
-    }
   }
 
   function triggerHandHit(side) {
@@ -239,7 +271,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
     }
 
     const { distFromBeat } = AudioEngine.getBeatInfo();
-    const perfWin = META.equippedArtifacts.redpill ? 0.24 : 0.18;
+    const perfWin = G.teachingStage ? 0.18 : (META.equippedArtifacts.redpill ? 0.24 : 0.18);
     const onBeat = distFromBeat <= perfWin;
     let closest = null;
     let closestDist = 1e5;
@@ -264,6 +296,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
       closest.reflected = true;
       closest.vz = -18.0;
       recordSongHit(onBeat);
+      if (G.teachingSegment === 'test') G.teachingHazardsHandled++;
       G.score += 150 * G.combo;
       G.shards += 5;
       if (onBeat) {
@@ -308,9 +341,9 @@ export function createCombat({ onOpenShop, onEndGame }) {
   }
 
   function updateTargets(simDt) {
+    G.biteLockout = Math.max(0, G.biteLockout - simDt);
     if (G.inhalingTarget) {
       const itg = G.inhalingTarget;
-      const dxy = Math.hypot(itg.x - G.headPos[0], itg.y - G.headPos[1]);
       itg.z = G.headPos[2] - 0.15;
       itg.holdLen -= itg.vz * simDt;
       const prog = itg.origHoldLen > 0 ? Math.max(0, Math.min(1, 1.0 - itg.holdLen / itg.origHoldLen)) : 0;
@@ -323,7 +356,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
         flashStemLed('lead');
         updateHUD();
       }
-      if (itg.holdLen <= 0.05 || dxy > 1.05) releaseBite();
+      if (itg.holdLen <= 0.05) releaseBite();
     }
 
     let lockedTarget = null;
@@ -356,7 +389,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
         }
         continue;
       }
-      if (tg.col === 'center' && tg.row === G.headRow && tg.type !== 3 && tg.type !== 5 && tg.z > -9.5 && tg.z < 1.55 && dxy < 0.72) {
+      if (tg.col === 'center' && tg.type !== 3 && tg.type !== 5 && tg.z > -9.5 && tg.z < 1.55) {
         const scoreDist = Math.abs(tg.z - 0.85) + dxy * 2.0;
         if (scoreDist < lockedDist) {
           lockedDist = scoreDist;
@@ -365,10 +398,20 @@ export function createCombat({ onOpenShop, onEndGame }) {
       }
       if (tg.z > 2.0) {
         if (tg === G.inhalingTarget) releaseBite();
-        if (tg.type === 3 && dxy < 0.55) {
+        if (tg.type === 3 && tg.col === 'center' && tg.row === G.headRow) {
           if (G.mineShield > 0) {
             G.mineShield--;
             spawnPopText('HAND DEFLECT!', G.mx, G.my, '#00ffff', false);
+          } else if (G.teachingNoFail) {
+            G.damageFlash = 1.0;
+            spawnPopText('HIT (NO PENALTY)', G.mx, G.my, '#ff2244', true);
+          } else {
+            takeDamage('MINE HIT!');
+          }
+        } else if (tg.type === 3 && (tg.col === 'left' || tg.col === 'right')) {
+          if (G.teachingNoFail) {
+            G.damageFlash = 1.0;
+            spawnPopText('HIT (NO PENALTY)', G.mx, G.my, '#ff2244', true);
           } else {
             takeDamage('MINE HIT!');
           }
@@ -380,9 +423,12 @@ export function createCombat({ onOpenShop, onEndGame }) {
         } else if (tg.type === 1 || tg.type === 2 || tg.type === 6 || tg.type === 7) {
           G.combo = 1;
           G.songMisses++;
+          if (G.teachingSegment === 'test') G.teachingTestMisses++;
           G.missStreak++;
           AudioEngine.muffleStem(tg.stem || 'lead');
-          if (G.missStreak >= G.maxMissesBeforeCrack) {
+          if (G.teachingNoFail) {
+            spawnPopText('MISS', G.mx, G.my, '#ff2244', false);
+          } else if (G.missStreak >= G.maxMissesBeforeCrack) {
             G.missStreak = 0;
             takeDamage('SIGNAL LOST!');
             if (G.hp <= 0) {

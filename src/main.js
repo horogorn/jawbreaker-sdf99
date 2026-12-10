@@ -62,6 +62,41 @@ function openShop() {
   G.lastWaveStars = stars;
   G.lastWaveAcc = acc;
 
+  if (G.teachingStage) {
+    const hitsPass = G.teachingStage === 'hazards'
+      ? G.teachingTestHits >= 9
+      : G.teachingTestHits >= 23;
+    const hazardPass = G.teachingStage !== 'hazards' || G.teachingHazardsHandled >= 8;
+    if (G.hp >= 1 && hitsPass && hazardPass) {
+      const clearedNode = getNodeById(G.activeNodeId);
+      if (clearedNode) {
+        META.nodeStars[clearedNode.id] = Math.max(META.nodeStars[clearedNode.id] || 0, stars);
+        META.clearedNodes[clearedNode.id] = true;
+        saveMeta();
+      }
+      const nextNode = getNextNode(G.activeNodeId);
+      MatrixTransition.trigger(() => {
+        showScreen('map');
+        renderStoryMap(enterStoryNode);
+        document.getElementById('map-node-info').textContent = nextNode
+          ? `${G.activeNodeId} PASSED // NEXT: ${nextNode.title}`
+          : `${G.activeNodeId} PASSED`;
+      });
+    } else {
+      MatrixTransition.trigger(() => {
+        showScreen('end');
+        document.getElementById('end-title').textContent = 'TEST FAILED';
+        document.getElementById('end-sub').textContent = 'TEST CHECKPOINT';
+        document.getElementById('end-stars').textContent = '☆☆☆';
+        document.getElementById('end-stats').innerHTML =
+          `TEST HITS: <b>${G.teachingTestHits}</b><br/>TEST HAZARDS: <b>${G.teachingHazardsHandled}</b><br/>INTEGRITY: <b>${G.hp}</b>`;
+        document.getElementById('btn-retry').textContent = '[ RETRY TEST ]';
+        document.getElementById('btn-end-menu').textContent = '[ PRACTICE AGAIN ]';
+      });
+    }
+    return;
+  }
+
   if (G.gameMode === 'story') {
     const clearedNode = getNodeById(G.activeNodeId);
     if (clearedNode) {
@@ -130,9 +165,14 @@ function startWave(w, bpmOffset) {
   G.missStreak = 0;
   G.targets = [];
   G.inhalingTarget = null;
+  G.biteLockout = 0;
+  G.holdKeyCode = null;
+  G.teachingTestHits = 0;
+  G.teachingTestMisses = 0;
+  G.teachingHazardsHandled = 0;
   G.hitStop = 0;
   AudioEngine.stopInhaleTone();
-  G.mineShield = META.equippedArtifacts.phalanges ? 1 : 0;
+  G.mineShield = G.teachingStage ? 0 : (META.equippedArtifacts.phalanges ? 1 : 0);
   G.bossActive = (w === 3);
   G.bossPhase2 = false;
   G.bossMaxHp = 14 + (G.loop - 1) * 6;
@@ -140,8 +180,11 @@ function startWave(w, bpmOffset) {
   resetSpawner();
 
   const defaultBpmOffset = w === 3 ? 6 : 0;
-  const waveBpm = AudioEngine.getBaseBpm() + (G.loop - 1) * 8
-    + (bpmOffset === undefined ? defaultBpmOffset : bpmOffset);
+  const teachingBpms = { hands: 96, head: 100, hazards: 104 };
+  const waveBpm = G.teachingStage
+    ? teachingBpms[G.teachingStage]
+    : (AudioEngine.getBaseBpm() + (G.loop - 1) * 8
+      + (bpmOffset === undefined ? defaultBpmOffset : bpmOffset));
   AudioEngine.stop();
   AudioEngine.setBpm(waveBpm);
   AudioEngine.setBossMode(w === 3, false);
@@ -195,6 +238,17 @@ function enterStoryNode(node) {
   if (!node || !isNodeUnlocked(node.id, META)) return;
   G.activeNodeId = node.id;
   G.runRng = mulberry32(cyrb128(node.seed)[0]);
+  G.teachingStage = node.type === 'teaching' ? node.stage : null;
+  G.teachingNoFail = false;
+  G.teachingSegment = null;
+  G.teachingChartBeat = 0;
+  G.teachingHazardsHandled = 0;
+  G.teachingHazardsTotal = 0;
+  if (G.teachingStage) {
+    G.hp = 3;
+    G.maxHp = 3;
+    G.runUpgrades = {};
+  }
 
   if (node.type === 'shop') {
     AudioEngine.stop();
@@ -241,6 +295,8 @@ function beginCountdown(mode) {
 
 function pauseGame() {
   if (G.screen !== 'play' || G.paused || G.countdown > 0) return;
+  if (G.inhalingTarget) combat.releaseBite();
+  G.holdKeyCode = null;
   G.paused = true;
   AudioEngine.pause();
   document.getElementById('scr-pause').classList.add('open');
@@ -330,11 +386,15 @@ document.getElementById('btn-save-score').addEventListener('click', () => {
 });
 document.getElementById('btn-retry').addEventListener('click', () => {
   MatrixTransition.trigger(() => {
-    if (G.gameMode === 'story') startStorySession();
+    if (G.teachingStage) restartCurrentWave();
+    else if (G.gameMode === 'story') startStorySession();
     else startMarathonRun();
   });
 });
-document.getElementById('btn-end-menu').addEventListener('click', () => MatrixTransition.trigger(() => showScreen('menu')));
+document.getElementById('btn-end-menu').addEventListener('click', () => MatrixTransition.trigger(() => {
+  if (G.teachingStage) restartCurrentWave();
+  else showScreen('menu');
+}));
 document.getElementById('btn-pause-resume').addEventListener('click', () => beginCountdown('resume'));
 document.getElementById('btn-pause-restart').addEventListener('click', () => MatrixTransition.trigger(restartCurrentWave));
 document.getElementById('btn-pause-menu').addEventListener('click', () => {
@@ -369,21 +429,14 @@ window.addEventListener('pointerdown', (e) => {
   if (e.button === 2) combat.triggerHandHit('right');
   else if (e.button === 0) combat.triggerHandHit('left');
 });
-window.addEventListener('pointerup', () => {
-  if (G.inhalingTarget) combat.releaseBite();
-});
 
 window.addEventListener('keydown', (e) => {
   if (document.activeElement?.tagName === 'INPUT') return;
-  if (e.code === 'KeyW' || e.code === 'ArrowUp') {
-    if (G.screen === 'play' && !G.paused) {
-      e.preventDefault();
-      G.headRow = Math.min(2, G.headRow + 1);
-    }
-  } else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
-    if (G.screen === 'play' && !G.paused) {
-      e.preventDefault();
-      G.headRow = Math.max(0, G.headRow - 1);
+  if (e.code === 'KeyW' || e.code === 'KeyS' || e.code === 'KeyX') {
+    e.preventDefault();
+    if (G.screen === 'play' && !G.paused && G.countdown <= 0 && !e.repeat) {
+      const row = e.code === 'KeyW' ? 2 : (e.code === 'KeyS' ? 1 : 0);
+      combat.triggerBite(row, e.code);
     }
   } else if (e.code === 'KeyA') {
     if (G.screen === 'play' && !G.paused && G.countdown <= 0 && !e.repeat) combat.triggerHandHit('left');
@@ -391,7 +444,6 @@ window.addEventListener('keydown', (e) => {
     if (G.screen === 'play' && !G.paused && G.countdown <= 0 && !e.repeat) combat.triggerHandHit('right');
   } else if (e.code === 'Space') {
     e.preventDefault();
-    if (G.screen === 'play' && !G.paused && G.countdown <= 0 && !e.repeat) combat.triggerBite();
   } else if (e.code === 'Escape') {
     e.preventDefault();
     const openModal = Array.from(document.querySelectorAll('.overlay.open')).find(el =>
@@ -427,7 +479,17 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space' && G.inhalingTarget) combat.releaseBite();
+  if (G.holdKeyCode === e.code && G.inhalingTarget) combat.releaseBite();
+});
+
+function releaseActiveHold() {
+  if (G.inhalingTarget) combat.releaseBite();
+  G.holdKeyCode = null;
+}
+
+window.addEventListener('blur', releaseActiveHold);
+window.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseActiveHold();
 });
 
 // Main 60 FPS loop

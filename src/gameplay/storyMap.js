@@ -1,4 +1,7 @@
 export const STORY_NODES = [
+  { id: 'TEACH_HANDS', type: 'teaching', stage: 'hands', title: 'T1 // HANDS', seed: 'TEACH-HANDS', waveType: 1, bpmOffset: 0, desc: 'Learn left and right hand slaps.' },
+  { id: 'TEACH_HEAD', type: 'teaching', stage: 'head', title: 'T2 // CENTER HEAD', seed: 'TEACH-HEAD', waveType: 1, bpmOffset: 0, desc: 'Learn W, S and X row controls.' },
+  { id: 'TEACH_HAZARDS', type: 'teaching', stage: 'hazards', title: 'T3 // HOLDS & PARRIES', seed: 'TEACH-HAZARDS', waveType: 1, bpmOffset: 0, desc: 'Learn Chomp-Holds and hazard parries.' },
   { id: 'S1_N1', type: 'song', title: '01 // UPLINK', seed: 'STORY-01-ALPHA', waveType: 1, bpmOffset: 0, desc: 'Full 64-beat warm-up track.' },
   { id: 'S1_N2', type: 'shop', title: '02 // OSSUARY', seed: 'STORY-02-SHOP', waveType: 0, bpmOffset: 0, desc: 'Install 1 of 3 cyber-upgrades.' },
   { id: 'S1_N3', type: 'song', title: '03 // OVERCLOCK', seed: 'STORY-03-BETA', waveType: 2, bpmOffset: 4, desc: 'Dense polyphonic chords & hazards.' },

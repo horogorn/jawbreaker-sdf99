@@ -3,6 +3,7 @@ import { META } from '../core/storage.js';
 import { G } from '../core/state.js';
 import { AudioEngine } from '../audio/audioEngine.js';
 import { spawnPopText, updateHUD } from '../ui/hud.js';
+import { TEACHING_CHARTS, getTeachingBars } from './teachingCharts.js';
 
 let lastAnnouncedSection = '';
 
@@ -14,7 +15,7 @@ export function spawnTarget(type, slot, travelBeats, startZ, holdBeats, stem, no
   const z0 = (startZ !== undefined) ? startZ : -14.5;
   const bpm = AudioEngine.getBeatInfo().bpm || 124;
   const secPerBeat = 60.0 / bpm;
-  const slowMult = META.equippedArtifacts.chrono ? 0.85 : 1.0;
+  const slowMult = (!G.teachingStage && META.equippedArtifacts.chrono) ? 0.85 : 1.0;
   const dist = 0.85 - z0;
   const speed = (dist / ((travelBeats || 4.0) * secPerBeat)) * slowMult;
   const holdLen = holdBeats ? (holdBeats * secPerBeat * speed) : 0.0;
@@ -27,6 +28,11 @@ export function spawnTarget(type, slot, travelBeats, startZ, holdBeats, stem, no
     noteFreq: noteFreq || 0,
     stem: stem || (type === 6 ? 'bass' : (type === 2 ? 'brass' : (type === 7 ? 'drum' : 'lead')))
   });
+  if (holdBeats) {
+    const tg = G.targets[G.targets.length - 1];
+    tg.holdBeats = holdBeats;
+    tg.holdTailZ = 0.85 + holdLen;
+  }
 }
 
 function centerSlotForPitch(deg) {
@@ -72,9 +78,90 @@ function stemToType(stem) {
   return 1;
 }
 
+function spawnTeachingSlot(slotText) {
+  if (!slotText || slotText === '.' || slotText === '-') return;
+  for (const token of slotText.split('+')) {
+    const mine = token.endsWith('!');
+    const base = mine ? token.slice(0, -1) : token;
+    const holdMatch = /^([BMT])~([0-9.]+)$/.exec(base);
+    const holdBeats = holdMatch ? Number(holdMatch[1] === 'X' ? 0 : holdMatch[2]) : 0;
+    const letter = holdMatch ? holdMatch[1] : base;
+
+    if (letter === 'L') spawnTarget(mine ? 3 : 6, LANE_SLOTS.left, 4.0, -14.5, 0, mine ? 'hazard' : 'bass');
+    else if (letter === 'R') spawnTarget(mine ? 3 : 7, LANE_SLOTS.right, 4.0, -14.5, 0, mine ? 'hazard' : 'drum');
+    else if (letter === 'B') spawnTarget(mine ? 3 : 1, LANE_SLOTS.centerBot, 4.0, -14.5, holdBeats, holdBeats ? 'lead' : 'lead');
+    else if (letter === 'M') spawnTarget(mine ? 3 : 1, LANE_SLOTS.centerMid, 4.0, -14.5, holdBeats, holdBeats ? 'lead' : 'lead');
+    else if (letter === 'T') spawnTarget(mine ? 3 : 1, LANE_SLOTS.centerTop, 4.0, -14.5, holdBeats, holdBeats ? 'lead' : 'lead');
+  }
+}
+
+function handleTeachingBeat(beatNum, onWaveClear) {
+  const chart = TEACHING_CHARTS[G.teachingStage];
+  if (!chart) return;
+
+  const barsByBeat = [];
+  const appendBars = (bars, segment, reps = 1) => {
+    for (let rep = 0; rep < reps; rep++) {
+      for (const bar of bars) {
+        barsByBeat.push(...bar.trim().split(/\s+/).map((slot, slotIndex) => ({
+          segment,
+          rep,
+          repCount: reps,
+          barBeat: barsByBeat.length % 4,
+          slot,
+          slotIndex
+        })));
+      }
+    }
+  };
+
+  if (G.teachingStage === 'hands') {
+    appendBars(chart.intro, 'intro');
+    appendBars(chart.practice, 'practice', 3);
+    appendBars(chart.test, 'test');
+  } else if (G.teachingStage === 'head') {
+    appendBars(chart.intro, 'intro');
+    appendBars(chart.practice, 'practice', 3);
+    appendBars(chart.test, 'test');
+  } else {
+    appendBars(chart.introA, 'introA');
+    appendBars(chart.practiceA, 'practiceA', 2);
+    appendBars(chart.introB, 'introB');
+    appendBars(chart.practiceB, 'practiceB', 2);
+    appendBars(chart.test, 'test');
+  }
+
+  if (beatNum < barsByBeat.length) {
+    const event = barsByBeat[beatNum];
+    G.teachingNoFail = event.segment !== 'test';
+    G.teachingSegment = event.segment;
+    G.teachingChartBeat = beatNum;
+    if (event.segment === 'test' && event.slotIndex === 0) G.missStreak = 0;
+    spawnTeachingSlot(event.slot);
+
+    if (event.slotIndex === 0) {
+      if (event.segment.startsWith('practice')) {
+        const hits = G.songHits;
+        spawnPopText(`REP ${event.rep + 1}/${event.repCount} · ${hits} HITS`, 0, 0.20, '#00ffff', false);
+      } else if (event.segment === 'test') {
+        spawnPopText('TEST // HP LIVE', 0, 0.20, '#ff2244', true);
+      } else {
+        spawnPopText(event.segment.toUpperCase(), 0, 0.20, '#d4ff00', false);
+      }
+    }
+  }
+
+  if (beatNum >= barsByBeat.length + 4) onWaveClear();
+}
+
 export function handleBeat(beatNum, meta, onWaveClear) {
   if (G.screen !== 'play') return;
   G.beatPulse = 1.0;
+
+  if (G.teachingStage) {
+    handleTeachingBeat(beatNum, onWaveClear);
+    return;
+  }
 
   const beatRail = document.getElementById('beat-rail');
   if (beatRail) {

@@ -59,6 +59,12 @@ export function updateHUD() {
   document.getElementById('hud-genre').textContent = AudioEngine.getGenreName();
   document.getElementById('hud-bpm').textContent = Math.round(AudioEngine.getBeatInfo().bpm);
   document.getElementById('hud-seed').textContent = AudioEngine.getSeedStr();
+  const teachingEl = document.getElementById('hud-teaching');
+  if (teachingEl) {
+    teachingEl.textContent = G.teachingStage
+      ? `${String(G.teachingSegment || 'INTRO').toUpperCase()}${G.teachingNoFail ? ' // NO FAIL' : ' // HP LIVE'}`
+      : '';
+  }
 
   bossBarWrap.style.display = (G.screen === 'play' && G.bossActive) ? 'block' : 'none';
   if (G.bossActive) {

@@ -59,6 +59,11 @@ export const SOFT_RAILS = [
 ];
 
 export const HEAD_ROWS = [-0.34, 0.0, 0.34];
+export const ROW_KEY_MAP = {
+  KeyW: 2,
+  KeyS: 1,
+  KeyX: 0
+};
 export const CENTER_ROW_COLORS = {
   0: '#b44dff',
   1: '#d4ff00',
