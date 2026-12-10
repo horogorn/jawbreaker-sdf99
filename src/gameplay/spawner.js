@@ -100,13 +100,13 @@ function handleTeachingBeat(beatNum, onWaveClear) {
   if (!chart) return;
 
   const barsByBeat = [];
-  const appendBars = (bars, segment, reps = 1) => {
+  const appendBars = (bars, segment, reps = 1, repOffset = 0, repCount = reps) => {
     for (let rep = 0; rep < reps; rep++) {
       for (const bar of bars) {
         barsByBeat.push(...bar.trim().split(/\s+/).map((slot, slotIndex) => ({
           segment,
-          rep,
-          repCount: reps,
+          rep: rep + repOffset,
+          repCount,
           barBeat: barsByBeat.length % 4,
           slot,
           slotIndex
@@ -121,7 +121,9 @@ function handleTeachingBeat(beatNum, onWaveClear) {
     appendBars(chart.test, 'test');
   } else if (G.teachingStage === 'head') {
     appendBars(chart.intro, 'intro');
-    appendBars(chart.practice, 'practice', 3);
+    chart.practiceReps.forEach((bars, rep) => {
+      appendBars(bars, 'practice', 1, rep, chart.practiceReps.length);
+    });
     appendBars(chart.test, 'test');
   } else {
     appendBars(chart.introA, 'introA');

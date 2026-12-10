@@ -8,7 +8,18 @@ const bossBarWrap = document.getElementById('boss-bar-wrap');
 const beatPipsEl = document.getElementById('beat-pips');
 const lockBracketEl = document.getElementById('lock-bracket');
 const approachReticleEl = document.getElementById('approach-reticle');
+const approachRowLabelEl = document.getElementById('approach-row-label');
+const rowGuideSvg = document.getElementById('row-guides');
+const rowGuideLabelsEl = document.getElementById('row-guide-labels');
+const centerPreviewEl = document.getElementById('center-preview');
+const centerPreviewLabelEl = document.getElementById('center-preview-label');
+const centerPreviewValueEl = document.getElementById('center-preview-value');
 const fxLayer = document.getElementById('fx-layer');
+const ROW_CUES = [
+  { row: 0, name: 'BOTTOM', key: 'X', y: -0.34 },
+  { row: 1, name: 'MID', key: 'S', y: 0 },
+  { row: 2, name: 'TOP', key: 'W', y: 0.34 }
+];
 const ledEls = {
   lead: document.getElementById('led-lead'),
   bass: document.getElementById('led-bass'),
@@ -87,15 +98,18 @@ export function updateHUD() {
 }
 
 export function updateReticle(lockedTarget, projectWorldToScreen) {
+  updateCenterReadingCues(projectWorldToScreen);
   if (!lockedTarget) {
     lockBracketEl.style.display = 'none';
     approachReticleEl.style.display = 'none';
+    approachRowLabelEl.style.display = 'none';
     return;
   }
   const sp = projectWorldToScreen(lockedTarget.x, lockedTarget.y, lockedTarget.z);
   if (!sp) {
     lockBracketEl.style.display = 'none';
     approachReticleEl.style.display = 'none';
+    approachRowLabelEl.style.display = 'none';
     return;
   }
   const distZ = Math.abs(lockedTarget.z - 0.85);
@@ -120,6 +134,73 @@ export function updateReticle(lockedTarget, projectWorldToScreen) {
   approachReticleEl.style.width = sz + 'px';
   approachReticleEl.style.height = sz + 'px';
   approachReticleEl.style.borderColor = targetCol;
+
+  const rowCue = ROW_CUES[lockedTarget.row];
+  if (lockedTarget.col === 'center' && rowCue) {
+    approachRowLabelEl.style.display = 'block';
+    approachRowLabelEl.style.left = `${sp.x + Math.min(sz * 0.55, 34)}px`;
+    approachRowLabelEl.style.top = `${sp.y - Math.min(sz * 0.55, 34)}px`;
+    approachRowLabelEl.style.color = CENTER_ROW_COLORS[rowCue.row];
+    approachRowLabelEl.textContent = `${rowCue.name} [${rowCue.key}]`;
+    approachRowLabelEl.classList.toggle('strike-now', inStrike);
+  } else {
+    approachRowLabelEl.style.display = 'none';
+  }
+}
+
+function updateCenterReadingCues(projectWorldToScreen) {
+  const active = G.screen === 'play';
+  rowGuideSvg.style.display = active ? 'block' : 'none';
+  rowGuideLabelsEl.style.display = active ? 'block' : 'none';
+  centerPreviewEl.style.display = active ? 'flex' : 'none';
+  if (!active) return;
+
+  ROW_CUES.forEach(({ row, y, name, key }) => {
+    const farLeft = projectWorldToScreen(-0.2, y, -14.5);
+    const nearLeft = projectWorldToScreen(-0.2, y, 0.85);
+    const farRight = projectWorldToScreen(0.2, y, -14.5);
+    const nearRight = projectWorldToScreen(0.2, y, 0.85);
+    const color = CENTER_ROW_COLORS[row];
+    const path = rowGuideSvg.querySelector(`[data-row-guide="${row}"]`);
+    const label = document.querySelector(`[data-row-label="${row}"]`);
+    if (!farLeft || !nearLeft || !farRight || !nearRight) return;
+
+    path.setAttribute('d',
+      `M ${farLeft.x} ${farLeft.y} L ${nearLeft.x} ${nearLeft.y}` +
+      ` M ${farRight.x} ${farRight.y} L ${nearRight.x} ${nearRight.y}` +
+      ` M ${nearLeft.x} ${nearLeft.y} L ${nearRight.x} ${nearRight.y}`
+    );
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-opacity', row === G.headRow ? '0.72' : '0.32');
+    label.textContent = `${name} [${key}]`;
+    label.style.left = `${(nearLeft.x + nearRight.x) / 2 - 10}px`;
+    label.style.top = `${(nearLeft.y + nearRight.y) / 2}px`;
+    label.style.color = color;
+    label.classList.toggle('active', row === G.headRow);
+  });
+
+  const next = G.inhalingTarget || G.targets
+    .filter(target => target.col === 'center' && !target.reflected)
+    .sort((a, b) => Math.abs(a.z - 0.85) - Math.abs(b.z - 0.85))[0];
+  if (!next) {
+    setCenterPreview('NEXT CENTER', '—', '#7aa', 'empty');
+    return;
+  }
+
+  const cue = ROW_CUES[next.row] || ROW_CUES[1];
+  const isHazard = next.type === 3 || next.type === 5;
+  const label = G.inhalingTarget ? 'HOLD' : (isHazard ? 'DODGE' : 'NEXT CENTER');
+  const value = `${cue.name} [${cue.key}]`;
+  setCenterPreview(label, value, CENTER_ROW_COLORS[cue.row], `${label}-${value}`);
+}
+
+function setCenterPreview(label, value, color, cueId) {
+  if (centerPreviewEl.dataset.cueId === cueId) return;
+  centerPreviewEl.dataset.cueId = cueId;
+  centerPreviewLabelEl.textContent = label;
+  centerPreviewValueEl.textContent = value;
+  centerPreviewValueEl.style.color = color;
+  centerPreviewEl.style.borderColor = cueId === 'empty' ? '#355' : color;
 }
 
 export function updateBeatRail(phase) {

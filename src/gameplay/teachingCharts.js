@@ -20,7 +20,11 @@ export const TEACHING_CHARTS = {
       test: [18, 26]
     },
     intro: ['M . M .', 'M . M .', 'B . B .', 'B . B .', 'T . T .', 'T . T .'],
-    practice: ['M . T .', 'M . B .', 'T T B B', 'B M T M'],
+    practiceReps: [
+      ['M . M .', 'M . T .', 'T T B B', 'B B M M'],
+      ['M . T .', 'M . B .', 'T T B B', 'B M T M'],
+      ['M T M T', 'T . B .', 'B M T M', 'M . B .']
+    ],
     test: ['M T M B', 'T T B B', 'B M T M', 'T . B .', 'M L T R', 'B R M L', 'T B T B', 'B M T M']
   },
   hazards: {
