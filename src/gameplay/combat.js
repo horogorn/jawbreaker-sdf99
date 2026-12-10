@@ -167,7 +167,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
         }
 
         if (tg.type === 4) {
-          G.targets.splice(i, 1);
+          G.targets.splice(G.targets.indexOf(tg), 1);
           const dmg = isPerfect ? 2 : 1;
           recordSongHit(isPerfect);
           G.bossHp -= dmg;
@@ -213,7 +213,7 @@ export function createCombat({ onOpenShop, onEndGame }) {
           return;
         }
 
-        G.targets.splice(i, 1);
+        G.targets.splice(G.targets.indexOf(tg), 1);
         recordSongHit(isPerfect);
         const stem = tg.stem || 'lead';
         flashStemLed(stem);
