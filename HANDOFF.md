@@ -384,7 +384,7 @@ Do not return a parallel status file. Do not include secrets, private mail, or i
 
 ### 2026-12-17 — Repo handoff for Google AI Studio
 - Author/Tool: coding agent
-- Branch/PR: `docs/handoff` (pull request against `master`; not merged)
+- Branch/PR: [`docs/handoff`](https://github.com/horogorn/jawbreaker-sdf99/pull/1) against `master` (not merged). Docs commit `36aaf65937f7c9ba7f2395f15bd09ca84908a0df`.
 - What Changed: Replaced the stale `AGENTS.md` (it still described a single-file prototype and a 3/4 puppet camera) with current guardrails. Added this `HANDOFF.md`. Added `README.md`, which did not exist, as a short pointer. No game code. The external Stage Teaching Order v1 spec was summarized here and was not committed.
 - Verified Checks: Diff is documentation only. The external spec files were not added. Privacy read of the three files. `git diff --check`. Game code was not run because it was not modified.
 - Open Issues: Teaching Order is locked and unbuilt on `master`. `feature/stage-teaching-order-v1` (`5fadb4e`) is an unmerged first pass whose Stage 2 practice chart does not match the locked repeated pattern, and whose acceptance/FPS checks were not recorded as run. `audioEngine.js` vs `audioengine.js` import case is still broken on case-sensitive hosts.
