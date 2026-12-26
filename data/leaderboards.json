@@ -1,0 +1,106 @@
+{
+  "global": [
+    {
+      "name": "KLX",
+      "score": 24500,
+      "char": "KLAX",
+      "mode": "STORY",
+      "date": "2026-12-01"
+    },
+    {
+      "name": "MSR",
+      "score": 22100,
+      "char": "GOLDIE-X",
+      "mode": "DOJO",
+      "date": "2026-12-04"
+    },
+    {
+      "name": "NYX",
+      "score": 19800,
+      "char": "NYX-88",
+      "mode": "STORY",
+      "date": "2026-12-06"
+    },
+    {
+      "name": "PT7",
+      "score": 17400,
+      "char": "BEAT-BOT",
+      "mode": "DOJO",
+      "date": "2026-12-08"
+    },
+    {
+      "name": "STC",
+      "score": 15800,
+      "char": "ZERO-K",
+      "mode": "STORY",
+      "date": "2026-12-10"
+    },
+    {
+      "name": "VEX",
+      "score": 12400,
+      "char": "KLAX",
+      "mode": "DOJO",
+      "date": "2026-12-12"
+    },
+    {
+      "name": "AMN",
+      "score": 9600,
+      "char": "NYX-88",
+      "mode": "STORY",
+      "date": "2026-12-15"
+    },
+    {
+      "name": "DUB",
+      "score": 7200,
+      "char": "GOLDIE-X",
+      "mode": "STORY",
+      "date": "2026-12-18"
+    }
+  ],
+  "daily": [
+    {
+      "name": "MSR",
+      "score": 14200,
+      "char": "KLAX",
+      "mode": "DAILY",
+      "date": "2026-12-25"
+    },
+    {
+      "name": "NYX",
+      "score": 11800,
+      "char": "NYX-88",
+      "mode": "DAILY",
+      "date": "2026-12-25"
+    },
+    {
+      "name": "JSR",
+      "score": 9400,
+      "char": "GOLDIE-X",
+      "mode": "DAILY",
+      "date": "2026-12-25"
+    }
+  ],
+  "duel": [
+    {
+      "name": "STC",
+      "score": 18,
+      "char": "NYX-88",
+      "mode": "DUEL",
+      "date": "2026-12-14"
+    },
+    {
+      "name": "PT7",
+      "score": 12,
+      "char": "BEAT-BOT",
+      "mode": "DUEL",
+      "date": "2026-12-16"
+    },
+    {
+      "name": "KLX",
+      "score": 9,
+      "char": "KLAX",
+      "mode": "DUEL",
+      "date": "2026-12-20"
+    }
+  ]
+}

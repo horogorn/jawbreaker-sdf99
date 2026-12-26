@@ -1,0 +1,5 @@
+{
+  "name": "JAWBREAKER // SDF-99",
+  "description": "WebGL2 raymarched 3D SDF rhythm-roguelike with a procedural Web Audio rock-chiptune engine and stark 90s CRT arcade UI.",
+  "requestFramePermissions": []
+}

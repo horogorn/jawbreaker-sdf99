@@ -4,36 +4,55 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>JAWBREAKER // SDF-99</title>
+<meta name="description" content="WebGL2 raymarched 3D SDF Y2K rhythm-roguelike inspired by Dreamcast arcade classics. Five chapters, 2D online Tone Battles, Xbox gamepad support, and procedural Web Audio soundtrack." />
+<meta property="og:title" content="JAWBREAKER // SDF-99" />
+<meta property="og:description" content="WebGL2 raymarched 3D SDF Y2K rhythm-roguelike inspired by Dreamcast arcade classics. Five chapters, 2D online Tone Battles, Xbox gamepad support, and procedural Web Audio soundtrack." />
 <link rel="stylesheet" href="./styles/arcade.css" />
 </head>
 <body>
 
 <canvas id="gl-canvas"></canvas>
+<canvas id="duel-canvas" width="240" height="160"></canvas>
+<img id="menu-bg-art" src="/src/assets/images/menu_stage_bg_1798293280834.jpg" alt="" aria-hidden="true" />
 <canvas id="menu-canvas"></canvas>
 <canvas id="trans-canvas"></canvas>
+
+<!-- PRESS TO START TITLE SCREEN (Dreamcast Boot — Full 5-Idol Group Wallpaper) -->
+<div id="scr-title" class="title-screen">
+  <img id="title-group-bg" class="title-group-bg" src="/src/assets/images/press_start_idols_all_1798290276251.jpg" alt="All Five Robot Idols" />
+  <div class="title-scrim"></div>
+  <div class="title-content">
+    <div class="dc-swirl-badge title-pill"><span class="live-dot"></span> <span id="title-edition-lbl">FULL ED. // 1999</span></div>
+    <h1 class="title-logo">JAWBREAKER<span class="title-sub">// SDF-99</span></h1>
+    <div class="title-tagline">TOKYO PIRATE-RADIO RHYTHM ROGUELIKE</div>
+    <button id="btn-title-start" class="title-start-btn">PRESS [ENTER / A / CLICK] TO START</button>
+    <div class="title-hint">KEYBOARD: [A][S][D] + [,][.]  •  XBOX PAD AUTO-DETECTED</div>
+  </div>
+</div>
 
 <!-- Gameplay HUD -->
 <div id="hud">
   <div class="hud-box">
     <div>SCORE: <span id="hud-score" class="hud-val">0</span> | COMBO: <span id="hud-combo" class="hud-lime">x1</span> | ACC: <span id="hud-acc" class="hud-val">100%</span></div>
-    <div>INTEGRITY: <span id="hud-hp" class="hud-red">███</span> | SHARDS: <span id="hud-shards" class="hud-gold">0</span></div>
+    <div>INTEGRITY: <span id="hud-hp" class="hud-red">███</span> | SHARDS: <span id="hud-shards" class="hud-gold">0</span> | HEADS: <span id="hud-heads" class="hud-gold">1/3</span></div>
     <div class="stem-eq">
       <span id="led-lead" class="stem-led">LEAD</span>
       <span id="led-bass" class="stem-led">BASS</span>
       <span id="led-brass" class="stem-led">BRASS</span>
       <span id="led-drum" class="stem-led">DRUM</span>
+      <span id="fever-wrap"><span id="fever-fill"></span><span id="fever-txt">FEVER 0/16</span></span>
     </div>
   </div>
   <div class="hud-box alt" style="text-align:right">
-    <div>WAVE <span id="hud-wave" class="hud-val">1</span>-<span id="hud-loop" class="hud-val">1</span> | <span id="hud-section" class="hud-lime">INTRO</span></div>
-    <div class="hud-dim"><span id="hud-genre">SHONEN ANTHEM</span> • <span id="hud-bpm">134</span> BPM</div>
+    <div><span id="hud-env">STORY</span> • W<span id="hud-wave" class="hud-val">1</span>-<span id="hud-loop" class="hud-val">1</span> | <span id="hud-section" class="hud-lime">INTRO</span></div>
+    <div class="hud-dim"><span id="hud-genre">MSR TOKYO GARAGE</span> • <span id="hud-bpm">132</span> BPM</div>
     <div class="hud-dim">SEED: <span id="hud-seed">RND</span></div>
   </div>
 </div>
 
 <div id="boss-bar-wrap">
   <div id="boss-bar-label">
-    <span id="boss-name">MORPHEUS.EXE // GATEKEEPER</span>
+    <span id="boss-name">WARDEN VEX // BROADCAST KING</span>
     <span id="boss-hp-txt">14 / 14</span>
   </div>
   <div id="boss-bar-track"><div id="boss-bar-fill"></div></div>
@@ -41,55 +60,248 @@
 
 <div id="active-relics"></div>
 <div id="beat-rail"><div id="beat-center"></div><div id="beat-pips"></div></div>
+<div id="key-strip">
+  <span class="kcap k-arm" id="kc-a"><b>,</b> L-ARM</span>
+  <span class="kcap k-l" id="kc-s"><b>A</b> LANE 1</span>
+  <span class="kcap k-m" id="kc-d"><b>S</b> LANE 2</span>
+  <span class="kcap k-r" id="kc-f"><b>D</b> LANE 3</span>
+  <span class="kcap k-armr" id="kc-g"><b>.</b> R-ARM</span>
+</div>
 <div id="approach-reticle"></div>
 <div id="lock-bracket">[ + ]</div>
 <div id="fx-layer"></div>
-<div id="countdown-overlay" aria-live="assertive">
-  <div id="countdown-text">3</div>
-  <div id="countdown-sub">GET READY</div>
+
+<!-- Training Grounds Animated Side Coach (Ch.1 L1-L2) -->
+<div id="tutorial-coach">
+  <canvas id="coach-canvas" width="48" height="48"></canvas>
+  <div class="coach-body">
+    <div class="coach-name">DJ PATCH-07 // TRAINING COACH</div>
+    <div id="coach-text" class="coach-text">YO KLAX! WATCH THE LANES!</div>
+  </div>
 </div>
 
-<!-- Start Menu UI -->
+<div id="countdown-overlay" aria-live="assertive">
+  <div class="countdown-stage">
+    <img id="countdown-idol-img" class="countdown-idol-img" src="/src/assets/images/idol_ch1_menu.png" alt="Idol Host" />
+    <div class="countdown-center">
+      <div id="countdown-voice-bubble" class="countdown-voice-bubble">THREE~!</div>
+      <div id="countdown-text">3</div>
+      <div id="countdown-sub">GET READY</div>
+    </div>
+  </div>
+</div>
+
+<!-- Start Menu UI (Sega Dreamcast / Y2K Color-Blocked Dashboard) -->
 <div id="menu-ui">
   <div class="menu-top">
-    <button id="btn-seed-toggle">SEED: RANDOM</button>
-    <div class="hud-box" style="font-size:12px;">BITS: <span id="menu-bits" class="hud-gold">250</span></div>
-  </div>
-  <div class="menu-bottom">
-    <div class="menu-btn-row">
-      <button id="btn-play" class="primary">[ STORY MODE ]</button>
-      <button id="btn-marathon" class="alt">[ MARATHON MODE ]</button>
-      <button id="btn-armory" class="alt">[ ARMORY ]</button>
-      <button id="btn-scores">[ HIGH SCORES ]</button>
-      <button id="btn-htp">[ HOW TO PLAY ]</button>
+    <div class="menu-top-left">
+      <div class="dc-swirl-badge"><span class="live-dot"></span> ON-AIR · <span id="menu-edition-lbl">FULL ED.</span></div>
+      <div class="menu-top-meta">
+        <span id="menu-char-badge" class="char-meta">DECK: KLAX</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span class="bits-meta"><span id="menu-bits" class="hud-gold">250</span> BITS</span>
+      </div>
     </div>
-    <div id="menu-quote" class="quote-bar">"FREE YOUR MIND."</div>
+  </div>
+
+  <div class="menu-mid">
+    <div class="menu-stack dc-dashboard">
+      <button id="btn-play" class="menu-item primary dc-orange"><span class="menu-arrow">►</span><span class="menu-lbl">STORY MODE</span></button>
+      <button id="btn-marathon" class="menu-item dojo dc-cobalt"><span class="menu-arrow">►</span><span class="menu-lbl">DEAD-AIR DOJO</span></button>
+      <button id="btn-multi" class="menu-item dc-pink"><span class="menu-arrow">►</span><span class="menu-lbl">ONLINE 2D DUEL</span></button>
+      <nav class="menu-util-row" aria-label="Menu utilities">
+        <button id="btn-armory" class="menu-util-btn">ARMORY</button>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <button id="btn-scores" class="menu-util-btn">SCORES</button>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <button id="btn-dlc" class="menu-util-btn">DLC</button>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <button id="btn-settings" class="menu-util-btn">SETTINGS</button>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <button id="btn-htp" class="menu-util-btn">MANUAL</button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Solid floor trim bar sitting in front of idol bottom edge so zero leg cut-off shows! -->
+  <div class="menu-floor-bar">
+    <div id="jb-strip" class="jb-strip">
+      <button id="btn-jb-prev" class="jb-mini-btn" title="Previous Track">◄</button>
+      <button id="btn-jb-play" class="jb-mini-btn jb-play-btn" title="Play / Stop Preview">►</button>
+      <button id="btn-jb-next" class="jb-mini-btn" title="Next Track">►</button>
+      <span id="jb-title" class="jb-strip-title">TOKYO BONUS // MAIN THEME</span>
+      <span id="jb-bpm" class="jb-strip-bpm">132 BPM</span>
+      <span id="jb-tag" class="jb-strip-tag">CH.01 / MENU</span>
+    </div>
+  </div>
+
+  <!-- Full 5-Idol Ensemble Stage (anchored flush behind bottom floor bar — click any idol!) -->
+  <div id="menu-idol-stage" class="menu-idol-stage visible">
+    <div id="menu-idol-ensemble" class="menu-idol-ensemble">
+      <button class="ens-idol ens-aero" data-idol-id="aerox4" title="AERO-X4 — click for headpat">
+        <img src="/src/assets/images/idol_ch4_menu.png" alt="AERO-X4" />
+      </button>
+      <button class="ens-idol ens-velvet" data-idol-id="velvet02" title="VELVET-02 — click for headpat">
+        <img src="/src/assets/images/idol_ch2_menu.png" alt="VELVET-02" />
+      </button>
+      <button class="ens-idol ens-empress" data-idol-id="empress00" title="EMPRESS-00 — click for headpat">
+        <img src="/src/assets/images/idol_ch5_menu.png" alt="EMPRESS-00" />
+      </button>
+      <button class="ens-idol ens-kiki" data-idol-id="kikidx" title="KIKI-DX — click for headpat">
+        <img src="/src/assets/images/idol_ch3_menu.png" alt="KIKI-DX" />
+      </button>
+      <button class="ens-idol ens-mira" data-idol-id="mira99" title="MIRA-99 — click for headpat">
+        <img id="ens-img-mira99" src="/src/assets/images/idol_ch1_menu.png" alt="MIRA-99" />
+      </button>
+    </div>
+    <div id="menu-idol-fx" class="menu-idol-fx"></div>
+    <div id="menu-cohost-hud" class="cohost-hud visible">
+      <div id="cohost-bubble" class="cohost-bubble"></div>
+    </div>
   </div>
 </div>
 
-<!-- DOS STORY MAP -->
-<div id="scr-map" class="overlay">
-  <div class="term-panel">
-    <div class="term-title">
-      <span>SECTOR 01 // CONSTRUCT NETWORK MAP</span>
-      <span>SHARDS: <span id="map-shards" class="hud-gold">0</span> • HP: <span id="map-hp" class="hud-red">███</span></span>
+<!-- FULL-SCREEN WORLD MAP (5 Chapters x 10 Levels) -->
+<div id="scr-map" class="overlay map-fullscreen">
+  <div class="map-topbar">
+    <div class="map-top-left">
+      <span class="map-brand">WORLD MAP // 50 TRACKS</span>
+      <div id="map-chapter-tabs" class="ch-tabs"></div>
     </div>
-    <div id="story-map-track" class="map-track"></div>
-    <div id="map-node-info" class="htp-sec" style="margin-top:10px;">SELECT AN UNLOCKED NODE TO JACK IN.</div>
-    <div style="display:flex;justify-content:space-between;margin-top:10px;gap:8px;flex-wrap:wrap;">
-      <button id="btn-map-reset" class="danger">[ RESET SECTOR RUN ]</button>
+    <span class="map-stats">
+      SHARDS: <span id="map-shards" class="hud-gold">0</span> •
+      HP: <span id="map-hp" class="hud-red">███</span> •
+      HEADS: <span id="map-heads" class="hud-gold">1/3</span> •
+      <button id="map-companion-btn" class="pet-chip">PET: SOLO</button> •
+      RELICS: <span id="map-bonuses" class="hud-lime">NONE</span>
+    </span>
+  </div>
+  <div class="map-stage">
+    <canvas id="story-map-canvas" width="320" height="180"></canvas>
+  </div>
+  <div class="map-bottombar">
+    <div class="map-disc-card">
+      <canvas id="map-disc-canvas" width="64" height="64"></canvas>
+      <div id="map-node-info" class="map-info">SELECT AN UNLOCKED NODE TO JACK IN.</div>
+    </div>
+    <div class="map-actions">
+      <button id="btn-map-enter" class="primary">[ENTER] JACK IN</button>
       <button id="btn-map-menu">[ MAIN MENU ]</button>
     </div>
   </div>
 </div>
 
-<!-- Always-on Hardware Corner Strip -->
+<!-- RIVAL DIALOGUE OVERLAY -->
+<div id="scr-dialogue" class="overlay">
+  <div class="term-panel dlg-panel">
+    <div class="term-title">
+      <span id="dlg-speaker">KLAX</span>
+      <span id="dlg-title" class="hud-dim">UNIT BONEHEAD-99 // PIRATE DJ</span>
+    </div>
+    <div class="dlg-stage">
+      <canvas id="dlg-canvas" width="240" height="84"></canvas>
+    </div>
+    <div id="dlg-text" class="dlg-text"></div>
+    <div class="dlg-actions">
+      <button id="btn-dlg-skip">[ESC] SKIP</button>
+      <button id="btn-dlg-next" class="primary">[ENTER] NEXT >></button>
+    </div>
+  </div>
+</div>
+
+<!-- Streamlined Corner Strip (all detailed settings moved to Main Menu Settings!) -->
 <div class="corner-strip">
+  <span id="input-mode-pill" class="input-pill">KB</span>
+  <button id="btn-corner-dev" style="display:none;border-color:#9e5f00;background:linear-gradient(180deg,#fff3bd,#ffd24d);color:#09182e;" title="Dev Inspector">[DEV]</button>
   <button id="btn-rec" title="Record WebM Clip (V)">[REC]</button>
-  <button id="btn-mode" title="Toggle LSD/Matrix (T)">LSD</button>
-  <button id="btn-res" title="Pixel Resolution">224x140</button>
-  <button id="btn-mute" title="Mute Audio">SFX:ON</button>
-  <button id="btn-hud-htp" title="How To Play">?</button>
+  <button id="btn-corner-settings" title="Settings">[SET]</button>
+  <button id="btn-hud-htp" title="Manual">?</button>
+</div>
+
+<!-- SETTINGS MODAL (Centralized!) -->
+<div id="scr-settings" class="overlay">
+  <div class="term-panel settings-panel">
+    <div class="term-title">
+      <span>SYSTEM SETTINGS // DREAMCAST BIOS</span>
+      <button id="btn-settings-close">[X] CLOSE</button>
+    </div>
+    <div class="settings-grid">
+      <div class="set-row">
+        <span>VISUAL PALETTE</span>
+        <button id="btn-mode">LSD</button>
+      </div>
+      <div class="set-row">
+        <span>PIXEL RESOLUTION</span>
+        <button id="btn-res">224x140</button>
+      </div>
+      <div class="set-row">
+        <span>HIT FEEDBACK SFX</span>
+        <button id="btn-sfx-mode">HIT:TAC</button>
+      </div>
+      <div class="set-row">
+        <span>MASTER AUDIO</span>
+        <button id="btn-mute">SFX:ON</button>
+      </div>
+      <div class="set-row">
+        <span>INPUT PROMPT MODE</span>
+        <button id="btn-input-mode">AUTO</button>
+      </div>
+      <div class="set-row">
+        <span>AUDIO OFFSET (MS)</span>
+        <div class="offset-ctrl">
+          <button id="btn-offset-minus">-</button>
+          <span id="set-offset-val">0 MS</span>
+          <button id="btn-offset-plus">+</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <span>PLAYER CALLSIGN (3 LTR)</span>
+        <input id="set-callsign" class="init-input" style="width:74px;font-size:14px;padding:3px 6px;" maxlength="3" value="KLX" />
+      </div>
+      <div class="set-row">
+        <span>ITCH.IO DEMO PREVIEW</span>
+        <button id="btn-demo-toggle">FULL ED.</button>
+      </div>
+    </div>
+    <div class="set-footer">
+      <button id="btn-map-reset" class="danger">[ RESET STORY SAVE ]</button>
+      <button id="btn-dev-unlock" style="border-color:#09182e;background:linear-gradient(180deg,#fff3bd,#ffd24d);color:#09182e;">[ DEV: UNLOCK ALL ]</button>
+      <span class="hud-dim">STEAM + ITCH.IO BUILD READY</span>
+    </div>
+  </div>
+</div>
+
+<!-- ONLINE MULTIPLAYER 2D TONE BATTLE LOBBY -->
+<div id="scr-multi" class="overlay">
+  <div class="term-panel alt multi-panel">
+    <div class="term-title">
+      <span>ONLINE 2D TONE BATTLE // PVP LOBBY</span>
+      <button id="btn-multi-close">[X] CLOSE</button>
+    </div>
+    <div class="multi-actions">
+      <button id="btn-multi-create" class="primary">CREATE ROOM</button>
+      <div class="multi-join-box">
+        <input id="multi-code-input" class="init-input" style="width:94px;font-size:15px;" maxlength="4" placeholder="CODE" />
+        <button id="btn-multi-join">JOIN CODE</button>
+      </div>
+      <button id="btn-multi-refresh">REFRESH</button>
+      <button id="btn-multi-cpu">VS CPU QUICK</button>
+    </div>
+    <div id="multi-status" class="htp-sec" style="margin:8px 0;color:#0a6d91;font-weight:700;">READY — CREATE A ROOM OR JOIN AN OPPONENT.</div>
+    <div id="multi-rooms-list" class="multi-rooms"></div>
+  </div>
+</div>
+
+<!-- STEAM DLC PACKS BROWSER -->
+<div id="scr-dlc" class="overlay">
+  <div class="term-panel lime dlc-panel">
+    <div class="term-title">
+      <span>STEAM DLC // EXPANSION PACKS</span>
+      <button id="btn-dlc-close">[X] CLOSE</button>
+    </div>
+    <div class="htp-sec">Official expansion registry wired to <code>window.steamworks.dlc</code> (BIsDlcInstalled hook). Preview or toggle packs below.</div>
+    <div id="dlc-grid" class="card-grid"></div>
+  </div>
 </div>
 
 <!-- HOW TO PLAY Overlay -->
@@ -99,59 +311,93 @@
       <span>MANUAL // JAWBREAKER SDF-99</span>
       <button id="btn-htp-close">[X] CLOSE</button>
     </div>
-    <div class="htp-sec"><b>GOAL:</b> Move through the center lanes, hit incoming Stem Orbs on the beat, and defeat <b>MORPHEUS.EXE</b> on Wave 3.</div>
+    <div class="htp-sec"><b>STORY:</b> You are <b>KLAX (BONEHEAD-99)</b>, a pirate DJ skull across <b>5 Chapters (50 Levels)</b>. Start in the <b>Training Grounds</b> with <b>DJ PATCH-07</b>, buy persistent upgrades &amp; 3D <b>Companions</b>, win <b>2D Tone Battles</b>, and overthrow <b>WARDEN VEX</b>!</div>
     <div class="htp-sec">
-      <b>4 INSTRUMENT STEM ORBS:</b><br/>
-      • <span style="color:#00ffff">CYAN LEAD ORB / LONG RIBBON:</span> Main melody. On long glowing ribbons, <b>HOLD CLICK/SPACE</b> to inhale with GBA vibrato, then release at the tail!<br/>
-      • <span style="color:#ff00cc">MAGENTA BASS BLOCK:</span> Punches the FM slap bass.<br/>
-      • <span style="color:#ffd700">GOLD BRASS PRISM:</span> Armored chord stab—land a PERFECT crunch to shatter in 1 bite.<br/>
-      • <span style="color:#ff8800">ORANGE DRUM RING:</span> Snare crack &amp; turnaround fills.
+      <b>KEYBOARD LAYOUT:</b><br/>
+      • <b>[A]</b> Left-Mid Lane • <b>[S]</b> Center Lane • <b>[D]</b> Right-Mid Lane.<br/>
+      • <b>[,]</b> Left Arm Smash (Bass/Parry) • <b>[.]</b> Right Arm Smash (Drums/Parry).<br/>
+      • Hold <b>A / S / D</b> on Cyan Ribbons to inhale. With 3 Heads, your Golden Crown snaps to the lane hit.
     </div>
     <div class="htp-sec">
-      <b>HAZARDS &amp; BOSS:</b><br/>
-      • <span style="color:#ff2244">RED SPIKED MINES</span> &amp; <span style="color:#3388ff">MORPHEUS BLUE PILLS:</span> Dodge them! Center-lane hazards are avoided by moving rows; side Blue Pills can be parried.<br/>
-      • <span style="color:#ff2244">MORPHEUS RED PILLS:</span> Chomp on beat to damage Morpheus. Below 50% HP he enters Nightmare Phase 2!
+      <b>XBOX GAMEPAD LAYOUT (AUTO-DETECTED!):</b><br/>
+      • <b>[X]</b> Left-Mid • <b>[A]</b> Center (Confirm) • <b>[B]</b> Right-Mid (Back).<br/>
+      • <b>[LT / L2]</b> Left Arm • <b>[RT / R2]</b> Right Arm • <b>[LB / RB]</b> Switch Chapters • <b>[START]</b> Pause.
     </div>
     <div class="htp-sec">
-      <b>CONTROLS:</b><br/>
-      • <b>[W / S] OR [UP / DOWN]:</b> Move Skull between Top / Mid / Bottom Center lanes.<br/>
-      • <b>[SPACE]:</b> Chomp Center Orbs / Hold-to-Inhale Data Streams.<br/>
-      • <b>[A / LEFT-CLICK]:</b> Left Hand Smash (Bass Blocks &amp; Left Parries).<br/>
-      • <b>[D / RIGHT-CLICK]:</b> Right Hand Smash (Drum Rings &amp; Right Parries).<br/>
-      • <b>[ESC]:</b> Pause Menu.<br/>
-      • [T] LSD/Matrix • [V] Record Clip • [1-3 / R / ENTER] Shop Controls.
+      <b>SHORTCUTS:</b> <b>[ESC]</b> Pause • <b>[T]</b> LSD/Phosphor • <b>[V]</b> Record Clip • <b>[1-3 / R / ENTER]</b> Store.
     </div>
   </div>
 </div>
 
-<!-- ARMORY Overlay -->
-<div id="scr-armory" class="overlay">
-  <div class="term-panel alt">
+<!-- DEAD-AIR DOJO PRE-LAUNCH Overlay -->
+<div id="scr-dojo" class="overlay">
+  <div class="term-panel dojo-panel">
     <div class="term-title">
-      <span>OSSUARY ARMORY // META-SHOP</span>
+      <span>DEAD-AIR DOJO // ENDLESS CALIBRATION</span>
+      <button id="btn-dojo-close">[X] CLOSE</button>
+    </div>
+    <div class="dojo-body">
+      <div class="dojo-preview">
+        <canvas id="dojo-char-canvas" width="72" height="72"></canvas>
+        <div id="dojo-char-name" class="dojo-char-name">KLAX</div>
+        <div id="dojo-char-perk" class="dojo-char-perk">BALANCED STARTER</div>
+      </div>
+      <div class="dojo-opts">
+        <div class="htp-sec" style="margin-bottom:8px;">Endless high-speed jungle loops inside the stark white broadcast studio. Toggle Daily Seed below to compete on identical charts.</div>
+        <div class="dojo-seed-row">
+          <span class="hud-dim">TRACK SEED:</span>
+          <button id="btn-seed-toggle">SEED: RANDOM</button>
+        </div>
+        <button id="btn-dojo-start" class="primary" style="margin-top:14px;width:100%;">[ENTER] START DOJO &gt;&gt;</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ARMORY SHOWCASE CAROUSEL (Horizontal Scrolling Store) -->
+<div id="scr-armory" class="overlay">
+  <div class="term-panel alt armory-panel shop-panel">
+    <div class="term-title">
+      <span>OSSUARY ARMORY // SHOWCASE STORE</span>
       <span>BITS: <span id="armory-bits" class="hud-gold">250</span></span>
     </div>
-    <div style="font-size:12px;color:#00ffff;margin-bottom:4px;">3D SDF SKULL COSMETICS (RENDERED LIVE IN SHADER)</div>
-    <div id="armory-cosmetics" class="card-grid"></div>
-    <div style="font-size:12px;color:#d4ff00;margin:10px 0 4px;">PASSIVE ARTIFACTS</div>
-    <div id="armory-artifacts" class="card-grid"></div>
-    <div style="margin-top:12px;text-align:right;">
-      <button id="btn-armory-close">[ RETURN TO CONSTRUCT ]</button>
+    <div class="armory-tabs">
+      <button class="armory-tab active" data-tab="characters">[ CHARACTERS ]</button>
+      <button class="armory-tab" data-tab="companions">[ COMPANIONS ]</button>
+      <button class="armory-tab" data-tab="idols">[ IDOLS ]</button>
+      <button class="armory-tab" data-tab="cosmetics">[ 3D COSMETICS ]</button>
+      <button class="armory-tab" data-tab="artifacts">[ ARTIFACTS ]</button>
+    </div>
+    <div class="shop-carousel-wrap">
+      <button id="btn-armory-prev" class="shop-nav-btn" aria-label="Scroll left">◄</button>
+      <div id="armory-carousel" class="shop-carousel"></div>
+      <button id="btn-armory-next" class="shop-nav-btn" aria-label="Scroll right">►</button>
+    </div>
+    <div class="shop-footer">
+      <span class="hud-dim">SCROLL OR USE ◄ / ► TO BROWSE BIG SHOWCASES</span>
+      <button id="btn-armory-close">[ RETURN TO MENU ]</button>
     </div>
   </div>
 </div>
 
-<!-- HIGH SCORES Overlay -->
+<!-- GLOBAL / LOCAL LEADERBOARDS (Steam-Ready!) -->
 <div id="scr-scores" class="overlay">
   <div class="term-panel">
     <div class="term-title">
-      <span>ARCADE HIGH SCORES // TOP 8</span>
+      <span>LEADERBOARDS // GLOBAL &amp; STEAM READY</span>
       <button id="btn-scores-close">[X] CLOSE</button>
     </div>
+    <div class="armory-tabs" id="score-tabs">
+      <button class="armory-tab active" data-board="global">[ GLOBAL ]</button>
+      <button class="armory-tab" data-board="daily">[ DAILY ]</button>
+      <button class="armory-tab" data-board="duel">[ DUEL PVP ]</button>
+      <button class="armory-tab" data-board="local">[ LOCAL ]</button>
+    </div>
     <table class="score-table">
-      <thead><tr><th>#</th><th>OPERATOR</th><th>SCORE</th></tr></thead>
+      <thead><tr><th>#</th><th>CALLSIGN</th><th>SCORE</th><th>INFO</th></tr></thead>
       <tbody id="scores-tbody"></tbody>
     </table>
+    <div id="scores-provider-note" class="hud-dim" style="margin-top:6px;">SOURCE: LOCAL / SERVER API</div>
   </div>
 </div>
 
@@ -159,10 +405,10 @@
 <div id="scr-shop" class="overlay">
   <div class="term-panel lime">
     <div class="term-title">
-      <span>OSSUARY TERMINAL // WAVE CLEAR</span>
+      <span>OSSUARY TERMINAL // STORE</span>
       <span>SHARDS: <span id="shop-shards" class="hud-gold">0</span></span>
     </div>
-    <div id="shop-limit-txt" style="font-size:11px;color:#00ffff;margin-bottom:8px;"></div>
+    <div id="shop-limit-txt" style="font-size:11px;color:#0a6d91;font-weight:700;margin-bottom:8px;"></div>
     <div id="wave-rating-bar" class="rating-bar">
       <span id="wave-stars" class="star-display">★★★</span>
       <span id="wave-acc-txt">ACCURACY: 100% • PERFECTS: 0 • MISSES: 0</span>
@@ -170,7 +416,7 @@
     <div id="shop-cards" class="card-grid"></div>
     <div style="display:flex;justify-content:space-between;margin-top:12px;gap:8px;flex-wrap:wrap;">
       <button id="btn-shop-reroll">[R] REROLL (15 SHARDS)</button>
-      <button id="btn-shop-next" class="primary">[ENTER] NEXT WAVE >></button>
+      <button id="btn-shop-next" class="primary">[ENTER] CONTINUE &gt;&gt;</button>
     </div>
   </div>
 </div>
@@ -183,15 +429,134 @@
       <span id="end-sub" class="hud-gold">+0 BITS</span>
     </div>
     <div id="end-stars" class="star-display" style="margin-bottom:8px;"></div>
-    <div id="end-stats" style="font-size:13px;line-height:1.6;margin-bottom:12px;color:#fff;"></div>
+    <div id="end-stats" style="font-size:13px;line-height:1.6;margin-bottom:10px;color:var(--dc-text);"></div>
+    <div id="end-partner-wrap" class="end-partner-card" style="display:none;"></div>
     <div id="end-initials-wrap" style="margin-bottom:14px;">
-      <div style="font-size:12px;color:#d4ff00;margin-bottom:6px;">ENTER 3-LETTER OPERATOR INITIALS:</div>
-      <input id="end-initials" class="init-input" maxlength="3" value="RPR" />
-      <button id="btn-save-score" class="primary">SAVE RECORD</button>
+      <div style="font-size:12px;color:#3d7500;font-weight:900;margin-bottom:6px;">ENTER 3-LETTER CALLSIGN:</div>
+      <input id="end-initials" class="init-input" maxlength="3" value="KLX" />
+      <button id="btn-save-score" class="primary">SAVE &amp; SUBMIT</button>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button id="btn-retry" class="primary">[ PLAY AGAIN ]</button>
       <button id="btn-end-menu">[ MAIN MENU ]</button>
+    </div>
+  </div>
+</div>
+
+<!-- LEVEL CLEAR // ROBOT IDOL SIGN-OFF SCREEN -->
+<div id="scr-clear" class="overlay">
+  <div id="clear-panel" class="term-panel clear-panel">
+    <div class="clear-layout">
+      <div class="clear-poster-frame">
+        <img id="clear-idol-img" class="clear-idol-img" src="/src/assets/images/idol_ch1.jpg" alt="MIRA-99" />
+        <div class="clear-scanline-overlay"></div>
+        <div class="clear-onair-tag"><span class="live-dot"></span> SIGN-OFF CAM</div>
+      </div>
+      <div class="clear-info">
+        <div class="clear-kicker">STAGE CLEAR // AUDIENCE HYPE FEED</div>
+        <div id="clear-node-title" class="clear-node-title">CH1_L1 // STAGE CLEARED</div>
+        <div id="clear-idol-name" class="clear-idol-name">MIRA-99</div>
+        <div id="clear-idol-role" class="clear-idol-role">EXPRESSWAY RACE QUEEN // CH.01</div>
+        <div id="clear-stars" class="star-display clear-stars">★★★</div>
+        <div id="clear-stats" class="clear-stats">ACC 100% • PERFECTS 0 • MISSES 0 • MAX x1</div>
+        <div id="clear-idol-quote" class="clear-quote">"SMOOTH DRIVING, BONE-BOY!"</div>
+        <div id="clear-idol-lore" class="clear-lore">Former Tokyo Expressway traffic android hijacked by Warden Vex.</div>
+        <div class="clear-reward-box">
+          <div class="clear-reward-top">
+            <span id="clear-reward-tag" class="clear-reward-tag">PIT-LANE TIP</span>
+            <span id="clear-hype-lvl" class="clear-hype-lvl">SYNC LV.1</span>
+          </div>
+          <div id="clear-reward-val" class="clear-reward-val">+35 BITS</div>
+        </div>
+        <div class="clear-love-wrap">
+          <div class="shop-love-top">
+            <span id="clear-love-rank" style="color:#ff4da6;">♥ STRANGER</span>
+            <span id="clear-love-txt">0/100 (0 HEARTS)</span>
+          </div>
+          <div class="shop-love-track"><div id="clear-love-fill" class="shop-love-fill" style="width:0%;background:#ff7a00;"></div></div>
+        </div>
+        <div id="clear-unlock-banner" class="clear-unlock-banner" style="display:none;"></div>
+        <div style="display:flex;gap:8px;">
+          <button id="btn-clear-pose" style="display:none;flex:0 0 auto;">POSE ↻</button>
+          <button id="btn-clear-poster" style="flex:0 0 auto;">FULL VIEW</button>
+          <button id="btn-clear-next" class="primary clear-next-btn">[ENTER / A] CONTINUE &gt;&gt;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ENLARGED FULL-SCREEN IDOL POSTER LIGHTBOX -->
+<div id="scr-poster" class="overlay">
+  <div id="poster-panel" class="term-panel poster-panel poster-panel-lg">
+    <div class="poster-layout poster-layout-lg">
+      <div class="poster-img-wrap poster-img-wrap-lg">
+        <img id="poster-img" class="poster-img poster-img-lg" src="/src/assets/images/idol_ch1.jpg" alt="Poster" />
+        <div id="poster-locked-overlay" class="poster-locked-overlay" style="display:none;">
+          <div class="poster-locked-icon">🔒</div>
+          <div class="poster-locked-title">POSTER LOCKED</div>
+          <div id="poster-locked-req" class="poster-locked-req">CLEAR CH.01-L1 IN STORY MODE TO UNLOCK</div>
+        </div>
+        <div class="clear-scanline-overlay"></div>
+      </div>
+      <div class="poster-meta poster-meta-lg">
+        <div id="poster-badge" class="clear-kicker">SYNC LV.1</div>
+        <div id="poster-name" class="clear-idol-name">MIRA-99</div>
+        <div id="poster-role" class="clear-idol-role">EXPRESSWAY RACE QUEEN</div>
+        <div id="poster-unlock-txt" class="poster-unlock-txt">STORY POSTERS UNLOCKED: 0 / 5</div>
+        <div id="poster-pose-tabs" class="poster-pose-list"></div>
+        <div id="poster-lore" class="clear-lore"></div>
+        <button id="btn-poster-close" class="primary" style="width:100%;margin-top:auto;">[ESC] CLOSE POSTER</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TRAINING GROUNDS // FULL-HEIGHT INTERACTIVE IDOL OVERLAY -->
+<div id="scr-idol-tut" class="tut-overlay">
+  <div id="tut-spotlight" class="tut-spotlight"></div>
+  <div id="tut-pointer" class="tut-pointer point-up">▲ WATCH HERE ▲</div>
+  <img id="tut-idol-img" class="tut-standee" src="/src/assets/images/idol_ch1_menu.png" alt="MIRA-99 Coach" />
+  <div class="tut-chatbox">
+    <div class="tut-chat-head">
+      <span id="tut-step" class="clear-kicker">MIRA-99 // LIVE COACHING 1/4</span>
+      <span class="tut-paused-badge"><span class="live-dot"></span> PAUSED</span>
+    </div>
+    <div id="tut-title" class="tut-title">WELCOME TO TOKYO EXPRESSWAY!</div>
+    <div id="tut-text" class="tut-text"></div>
+    <div id="tut-tip" class="tut-tip"></div>
+    <div class="tut-actions">
+      <button id="btn-tut-skip">[ESC] SKIP</button>
+      <button id="btn-tut-next" class="primary">[ENTER / A] NEXT &gt;&gt;</button>
+    </div>
+  </div>
+</div>
+
+<!-- DEV MODE INSPECTOR PANEL -->
+<div id="scr-dev" class="overlay">
+  <div class="term-panel dev-panel">
+    <div class="term-title">
+      <span style="color:#a86400;">★ DEV MODE // ALL UNLOCKED INSPECTOR</span>
+      <button id="btn-dev-close">[X] CLOSE</button>
+    </div>
+    <div class="htp-sec">Quick-preview every Idol pose, Sign-Off screen, Training briefing, Boss, and 2D Duel. Activate anytime via <code>?dev=1</code> or Settings.</div>
+    <div class="dev-grid">
+      <button id="dev-unlock-all" class="primary">RE-UNLOCK ALL (9999B / 50 LVL)</button>
+      <button id="dev-open-title">PREVIEW TITLE SCREEN</button>
+      <button id="dev-tut-1">PREVIEW MIRA TUT L1</button>
+      <button id="dev-tut-2">PREVIEW MIRA TUT L2</button>
+      <button id="dev-clear-1">CLEAR: MIRA (3★ HYPE)</button>
+      <button id="dev-clear-2">CLEAR: VELVET (3★)</button>
+      <button id="dev-clear-3">CLEAR: KIKI (3★)</button>
+      <button id="dev-clear-4">CLEAR: AERO (3★)</button>
+      <button id="dev-clear-5">CLEAR: EMPRESS (3★)</button>
+      <button id="dev-duel-tank">2D DUEL VS TANK</button>
+      <button id="dev-duel-cypher">2D DUEL VS CYPHER</button>
+      <button id="dev-boss-ch5">JUMP: CH.05 BOSS</button>
+    </div>
+    <div class="set-footer" style="margin-top:10px;">
+      <button id="dev-exit-reset" class="danger">RESET SAVE &amp; EXIT DEV</button>
+      <span class="hud-dim">DEV STATUS: <b style="color:#3d7500;">ACTIVE</b></span>
     </div>
   </div>
 </div>

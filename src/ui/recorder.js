@@ -1,7 +1,7 @@
 import { G } from '../core/state.js';
 import { AudioEngine } from '../audio/audioEngine.js';
 
-export function createClipRecorder(glCanvas, menuCanvas) {
+export function createClipRecorder(glCanvas, menuCanvas, duelCanvas, mapCanvas) {
   let rec = null, chunks = [], startT = 0, timerId = null;
   const btn = document.getElementById('btn-rec');
 
@@ -16,7 +16,11 @@ export function createClipRecorder(glCanvas, menuCanvas) {
   function start() {
     if (typeof MediaRecorder === 'undefined') return;
     try {
-      const activeCanvas = (G.screen === 'menu') ? menuCanvas : glCanvas;
+      const activeCanvas = G.screen === 'menu'
+        ? menuCanvas
+        : (G.screen === 'duel2d' && duelCanvas
+          ? duelCanvas
+          : (G.screen === 'map' && mapCanvas ? mapCanvas : glCanvas));
       const vStream = activeCanvas.captureStream(60);
       const aStream = AudioEngine.getMediaStream();
       const tracks = [...vStream.getVideoTracks()];

@@ -1,6 +1,6 @@
 import { RES_PRESETS } from '../core/constants.js';
-import { META } from '../core/storage.js';
-import { G } from '../core/state.js';
+import { getActiveCharacter, getActiveCharacterModelIndex, getActiveCompanion, getChapterIdol, META } from '../core/storage.js';
+import { G, getHeadCount, getOccupiedHeadCols } from '../core/state.js';
 import { VERT_SRC } from './shaders/vert.glsl.js';
 import { RAYMARCH_FRAG_SRC } from './shaders/raymarch.glsl.js';
 import { POST_FRAG_SRC } from './shaders/post.glsl.js';
@@ -20,6 +20,9 @@ export function createRenderer(canvas, onFatal) {
   const postU = {};
   const targetsBuf = new Float32Array(40);
   const metaBuf = new Float32Array(40);
+  const headsBuf = new Float32Array(9);
+  const jawsBuf = new Float32Array(3);
+  const headMaskBuf = new Int32Array(3);
 
   function compileShader(type, src) {
     const sh = gl.createShader(type);
@@ -54,13 +57,14 @@ export function createRenderer(canvas, onFatal) {
   }
 
   [
-    'uRes','uTime','uMode','uHeadPos','uHeadRot','uJawAngle',
+    'uRes','uTime','uMode','uEnvMode','uFever','uHeadPos','uHeadRot','uJawAngle',
+    'uHeadCount','uPrimeHead','uHeads','uJaws','uHeadMask',
     'uBeatPulse','uShockTime','uBiteCam','uHandL','uHandR','uSlapFlash','uHandCurl','uHandTilt','uHasHands','uHasRibRing',
-    'uCosShades','uCosHalo','uCosHorns','uCosGrillz',
+    'uCosShades','uCosHalo','uCosHorns','uCosGrillz','uCharTint','uCharModel','uCompanionId','uLoveColor',
     'uTargets','uTargetMeta','uBossActive','uBossPos','uBossHandL','uBossHandR','uBossFlash','uBossPhase2'
   ].forEach(n => { rmU[n] = gl.getUniformLocation(rmProg, n); });
 
-  ['uScene','uRes','uTime','uGlitch','uBeatPulse','uDamageFlash','uMode','uShake']
+  ['uScene','uRes','uTime','uGlitch','uBeatPulse','uDamageFlash','uMode','uEnvMode','uFever','uShake']
     .forEach(n => { postU[n] = gl.getUniformLocation(postProg, n); });
 
   function applyResolution() {
@@ -120,7 +124,7 @@ export function createRenderer(canvas, onFatal) {
     rx /= rl; ry /= rl; rz /= rl;
     const t = (planeZ - ro[2]) / (Math.abs(rz) < 0.01 ? -0.01 : rz);
     return {
-      x: Math.max(-0.88, Math.min(0.88, ro[0] + rx * t)),
+      x: Math.max(-0.95, Math.min(0.95, ro[0] + rx * t)),
       y: Math.max(-0.48, Math.min(0.48, ro[1] + ry * t))
     };
   }
@@ -155,6 +159,21 @@ export function createRenderer(canvas, onFatal) {
       metaBuf[i * 4 + 3] = (tg.row !== undefined) ? tg.row : 1.0;
     }
 
+    const headCount = getHeadCount();
+    const occupied = getOccupiedHeadCols();
+    headMaskBuf.fill(0);
+    occupied.forEach(c => { if (c >= 0 && c < 3) headMaskBuf[c] = 1; });
+    for (let i = 0; i < 3; i++) {
+      const hp = G.extraHeadPos[i] || G.headPos;
+      headsBuf[i * 3 + 0] = hp[0];
+      headsBuf[i * 3 + 1] = hp[1];
+      headsBuf[i * 3 + 2] = hp[2];
+      jawsBuf[i] = G.jawAngles[i] || G.jawAngle;
+    }
+
+    const envInt = G.envMode === 'construct' ? 1 : 0;
+    const feverVal = G.feverActive ? 1.0 : 0.0;
+
     gl.bindVertexArray(vao);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -162,9 +181,16 @@ export function createRenderer(canvas, onFatal) {
     gl.uniform2f(rmU.uRes, canvas.width, canvas.height);
     gl.uniform1f(rmU.uTime, elapsed);
     gl.uniform1i(rmU.uMode, G.mode);
+    gl.uniform1i(rmU.uEnvMode, envInt);
+    gl.uniform1f(rmU.uFever, feverVal);
     gl.uniform3fv(rmU.uHeadPos, G.headPos);
     gl.uniform2fv(rmU.uHeadRot, G.headRot);
     gl.uniform1f(rmU.uJawAngle, G.jawAngle);
+    gl.uniform1i(rmU.uHeadCount, headCount);
+    gl.uniform1i(rmU.uPrimeHead, G.primeHead);
+    gl.uniform3fv(rmU.uHeads, headsBuf);
+    gl.uniform1fv(rmU.uJaws, jawsBuf);
+    gl.uniform1iv(rmU.uHeadMask, headMaskBuf);
     gl.uniform1f(rmU.uBeatPulse, G.beatPulse);
     gl.uniform1f(rmU.uShockTime, G.shockTime);
     gl.uniform1f(rmU.uBiteCam, G.biteCam);
@@ -179,6 +205,14 @@ export function createRenderer(canvas, onFatal) {
     gl.uniform1i(rmU.uCosHalo, META.equippedCosmetics.halo ? 1 : 0);
     gl.uniform1i(rmU.uCosHorns, META.equippedCosmetics.horns ? 1 : 0);
     gl.uniform1i(rmU.uCosGrillz, META.equippedCosmetics.grillz ? 1 : 0);
+    const activeChar = getActiveCharacter();
+    const ct = activeChar.tint || [0.0, 0.96, 1.0];
+    gl.uniform3f(rmU.uCharTint, ct[0], ct[1], ct[2]);
+    gl.uniform1i(rmU.uCharModel, getActiveCharacterModelIndex());
+    gl.uniform1i(rmU.uCompanionId, getActiveCompanion().modelId || 0);
+    const loveHex = (getChapterIdol(G.activeChapter).accent || '#ff4da6').replace('#', '');
+    const lNum = parseInt(loveHex.length === 6 ? loveHex : 'ff4da6', 16);
+    gl.uniform3f(rmU.uLoveColor, ((lNum >> 16) & 255) / 255, ((lNum >> 8) & 255) / 255, (lNum & 255) / 255);
     gl.uniform4fv(rmU.uTargets, targetsBuf);
     gl.uniform4fv(rmU.uTargetMeta, metaBuf);
     gl.uniform1i(rmU.uBossActive, G.bossActive ? 1 : 0);
@@ -201,6 +235,8 @@ export function createRenderer(canvas, onFatal) {
     gl.uniform1f(postU.uBeatPulse, G.beatPulse);
     gl.uniform1f(postU.uDamageFlash, G.damageFlash);
     gl.uniform1i(postU.uMode, G.mode);
+    gl.uniform1i(postU.uEnvMode, envInt);
+    gl.uniform1f(postU.uFever, feverVal);
     gl.uniform2f(postU.uShake, G.shakeX, G.shakeY);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

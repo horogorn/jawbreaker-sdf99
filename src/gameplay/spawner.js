@@ -1,10 +1,15 @@
 import { LANE_SLOTS } from '../core/constants.js';
-import { META } from '../core/storage.js';
-import { G } from '../core/state.js';
+import { getChapterIdol, META } from '../core/storage.js';
+import { G, getHeadCount } from '../core/state.js';
 import { AudioEngine } from '../audio/audioEngine.js';
 import { spawnPopText, updateHUD } from '../ui/hud.js';
 
 let lastAnnouncedSection = '';
+let trainingBeatHook = null;
+
+export function setTrainingBeatHook(cb) {
+  trainingBeatHook = cb;
+}
 
 export function resetSpawner() {
   lastAnnouncedSection = '';
@@ -52,7 +57,21 @@ function spawnChartEvent(ev) {
   const holdBeats = stem === 'lead' && ev.isCadenceHold
     ? (ev.section === 'CHORUS' ? 1.6 : 1.5)
     : 0;
-  spawnTarget(stemToType(stem), slotForStem(stem, ev.deg), 4.0, -14.5, holdBeats, stem, ev.noteFreq);
+  const slot = slotForStem(stem, ev.deg);
+  spawnTarget(stemToType(stem), slot, 4.0, -14.5, holdBeats, stem, ev.noteFreq);
+
+  // Reward Twin/Trinity Skulls with horizontal chord notes during high-energy sections
+  const headCount = getHeadCount();
+  if (headCount >= 2 && stem === 'lead' && !holdBeats && (ev.section === 'CHORUS' || ev.section === 'BUILD') && ev.isDownbeat) {
+    const pairSlot = slot.row === 0 ? LANE_SLOTS.centerMid : (slot.row === 2 ? LANE_SLOTS.centerMid : LANE_SLOTS.centerTop);
+    spawnTarget(1, pairSlot, 4.0, -14.5, 0, 'lead', ev.noteFreq);
+    if (headCount >= 3 && ev.section === 'CHORUS') {
+      const thirdSlot = (slot.row !== 0 && pairSlot.row !== 0)
+        ? LANE_SLOTS.centerBot
+        : ((slot.row !== 1 && pairSlot.row !== 1) ? LANE_SLOTS.centerMid : LANE_SLOTS.centerTop);
+      spawnTarget(2, thirdSlot, 4.0, -14.5, 0, 'brass', ev.noteFreq);
+    }
+  }
 }
 
 function spawnDownbeatChord(ev) {
@@ -63,6 +82,11 @@ function spawnDownbeatChord(ev) {
   spawnTarget(6, LANE_SLOTS.left, 4.0, -14.5, 0, 'bass');
   spawnTarget(centerType, centerSlot, 4.0, -14.5, holdBeats, centerStem, ev.noteFreq);
   spawnTarget(7, LANE_SLOTS.right, 4.0, -14.5, 0, 'drum');
+
+  if (getHeadCount() >= 2 && !holdBeats) {
+    const altSlot = centerSlot.row === 2 ? LANE_SLOTS.centerMid : LANE_SLOTS.centerTop;
+    spawnTarget(1, altSlot, 4.0, -14.5, 0, 'lead', ev.noteFreq);
+  }
 }
 
 function stemToType(stem) {
@@ -82,8 +106,13 @@ export function handleBeat(beatNum, meta, onWaveClear) {
     setTimeout(() => beatRail.classList.remove('pulse'), 90);
   }
 
+  if (G.isTutorialLevel && trainingBeatHook) {
+    const pausedByTutorial = trainingBeatHook(beatNum);
+    if (pausedByTutorial) return;
+  }
+
   if (G.wave < 3 && beatNum === 31) {
-    spawnPopText('...WAIT FOR IT...', 0, 0.30, '#ff00aa', false);
+    spawnPopText(G.envMode === 'construct' ? '...SIGNAL CHECK...' : '...WAIT FOR IT...', 0, 0.30, G.envMode === 'construct' ? '#111111' : '#ff00aa', false);
   }
 
   if (G.wave < 3) {
@@ -91,14 +120,15 @@ export function handleBeat(beatNum, meta, onWaveClear) {
     if (sec !== lastAnnouncedSection && beatNum < 64) {
       lastAnnouncedSection = sec;
       updateHUD();
-      if (sec === 'VERSE') spawnPopText('>> VERSE GROOVE <<', 0, 0.34, '#00ffff', false);
-      else if (sec === 'BUILD') spawnPopText('>> BUILD UP!! <<', 0, 0.34, '#ff00aa', true);
+      const construct = G.envMode === 'construct';
+      if (sec === 'VERSE') spawnPopText(construct ? '>> CALIBRATE: GROOVE <<' : '>> VERSE GROOVE <<', 0, 0.34, construct ? '#007766' : '#00ffff', false);
+      else if (sec === 'BUILD') spawnPopText(construct ? '>> TEMPO RISER <<' : '>> BUILD UP!! <<', 0, 0.34, '#ff00aa', true);
       else if (sec === 'CHORUS') {
         G.glitch = 0.45;
-        spawnPopText('>> CHORUS DROP!! <<', 0, 0.34, '#d4ff00', true);
+        spawnPopText(construct ? '>> AMEN DROP!! <<' : '>> CHORUS DROP!! <<', 0, 0.34, construct ? '#111111' : '#d4ff00', true);
         AudioEngine.playCrowdCheer(false);
       } else if (sec === 'FINALE') {
-        spawnPopText('>> FINALE!! <<', 0, 0.34, '#ffd700', true);
+        spawnPopText(construct ? '>> FINAL CHECK <<' : '>> FINALE!! <<', 0, 0.34, '#ffd700', true);
       }
     }
 
@@ -120,6 +150,40 @@ export function handleBeat(beatNum, meta, onWaveClear) {
     }
 
     const stem = ev.stem || 'lead';
+    // Training Grounds Ch.1 L1: Middle lanes only (A/S/D), no hazards, plus 2 Love Notes!
+    if (G.isTutorialLevel && G.activeNodeId === 'CH1_L1') {
+      if (targetBeat === 10 || targetBeat === 28) {
+        spawnTarget(8, LANE_SLOTS.centerMid, 4.0, -14.5, 0, 'love');
+        return;
+      }
+      if (targetBeat % 2 === 0 && targetBeat < 60) {
+        const lanes = [LANE_SLOTS.centerBot, LANE_SLOTS.centerMid, LANE_SLOTS.centerTop];
+        spawnTarget(1, lanes[(targetBeat / 2) % 3], 4.0, -14.5, 0, 'lead', ev.noteFreq);
+      }
+      return;
+    }
+    // Training Grounds Ch.1 L2: Gentle intro to Left/Right Arms (,/.) + center lanes + 2 Love Notes!
+    if (G.isTutorialLevel && G.activeNodeId === 'CH1_L2') {
+      if (targetBeat === 10 || targetBeat === 28) {
+        spawnTarget(8, LANE_SLOTS.centerMid, 4.0, -14.5, 0, 'love');
+        return;
+      }
+      if (targetBeat % 2 === 0 && targetBeat < 60) {
+        const step = targetBeat / 2;
+        if (step % 4 === 0) spawnTarget(6, LANE_SLOTS.left, 4.0, -14.5, 0, 'bass');
+        else if (step % 4 === 2) spawnTarget(7, LANE_SLOTS.right, 4.0, -14.5, 0, 'drum');
+        else spawnTarget(1, randomCenterSlot(), 4.0, -14.5, 0, 'lead', ev.noteFreq);
+      }
+      return;
+    }
+
+    // Standard Levels: spawn cute heart Love Notes on fixed readable beats!
+    if (targetBeat === 10 || targetBeat === 24 || targetBeat === 40 || targetBeat === 52) {
+      const loveSlots = [LANE_SLOTS.centerMid, LANE_SLOTS.centerTop, LANE_SLOTS.centerBot, LANE_SLOTS.centerMid];
+      const idx = targetBeat === 10 ? 0 : (targetBeat === 24 ? 1 : (targetBeat === 40 ? 2 : 3));
+      spawnTarget(8, loveSlots[idx], 4.0, -14.5, 0, 'love');
+      return;
+    }
 
     if (ev.section === 'INTRO') {
       if (targetBeat % 2 === 0) {
@@ -152,7 +216,7 @@ export function handleBeat(beatNum, meta, onWaveClear) {
       }
     }
   } else {
-    // WAVE 3 BOSS: NIGHTMARE MORPHEUS
+    // WAVE 3 BOSS: WARDEN VEX
     if (!G.bossPhase2 && G.bossHp <= G.bossMaxHp * 0.5) {
       G.bossPhase2 = true;
       G.glitch = 0.9;
@@ -160,7 +224,9 @@ export function handleBeat(beatNum, meta, onWaveClear) {
       AudioEngine.setBossMode(true, true);
       AudioEngine.triggerDrumDropout(2);
       AudioEngine.playBossRoar();
+      const idol = getChapterIdol(G.activeChapter);
       spawnPopText('NIGHTMARE OVERDRIVE!!', 0, 0.25, '#ff2244', true);
+      spawnPopText(`${idol.name}: ${idol.bossHint || 'STAY SHARP!'}`, 0, 0.11, idol.accent2 || '#00ffff', false);
       updateHUD();
     }
     const cadence = G.bossPhase2 ? 2 : 3;
